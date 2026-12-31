@@ -159,6 +159,32 @@ class BuildTests(unittest.TestCase):
                 self.assertTrue((out / 'img' / name).is_file(), name)
             self.assertIn('main-window.png', build_site.page_images(html))
 
+    def test_the_home_page_finds_every_file_of_its_own(self):
+        """The film (issue #677) and the papers are files of site/, which the
+        build copies without looking whether the page names them rightly."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_site.build(Path(tmp) / 'out', _release())
+            html = (out / 'index.html').read_text(encoding='utf-8')
+            named = re.findall(r'(?:src|href|poster)="([^":#]+)"', html)
+            self.assertIn('replay-film.mp4', named)
+            self.assertIn('replay-film.webp', named)
+            for name in named:
+                self.assertTrue((out / name).exists(), name)
+            self.assertEqual(_other_servers(html).found, [])
+
+    def test_the_film_waits_for_the_visitor(self):
+        """It is fetched only once it is seen, starts by itself only through
+        the page's script, which asks about reduced motion first, and can be
+        stopped by a button."""
+        html = (REPO_ROOT / 'site' / 'index.html').read_text(encoding='utf-8')
+        film = re.search(r'<video\b[^>]*>', html).group(0)
+        for wanted in ('preload="none"', ' muted', ' loop', ' playsinline', ' controls',
+                       'poster="replay-film.webp"', 'aria-label="'):
+            self.assertIn(wanted, film)
+        self.assertNotIn('autoplay', film)
+        self.assertIn('prefers-reduced-motion: reduce', html)
+        self.assertLess((REPO_ROOT / 'site' / 'replay-film.mp4').stat().st_size, 2_000_000)
+
     def test_the_beta_line_names_the_newest_beta_newer_than_stable(self):
         releases = [_release('v0.27.1', prerelease=True),
                     _release('v0.27.2', prerelease=True),

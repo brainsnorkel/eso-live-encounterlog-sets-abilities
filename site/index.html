@@ -115,6 +115,7 @@ p { margin: 0 0 1em; }
   overflow: hidden;
 }
 .shot img { width: 100%; }
+.shot video { width: 100%; height: auto; display: block; }
 figcaption { font-size: 0.95rem; color: var(--muted); padding: 10px 16px; border-top: 1px solid var(--line); }
 .cards {
   display: grid;
@@ -251,6 +252,15 @@ footer nav a { margin-right: 18px; }
   <figure class="shot">
     <img src="img/main-window.png" alt="The main window: the fight history on the left; on the right the fight on its Fight tab, one of six beside Deaths, Events, DPS graph, Healing and Instance, the search beside them, with the buff and debuff timeline, the fight header, and one row per player with their ability bars as icons and their gear sets" width="1400" height="880">
     <figcaption>A veteran Kyne's Aegis fight as the app shows it: the session's fights on the left; the buff timeline, the fight header and a row per player on the right, ranked by boss damage, each with both ability bars, the sets they wore, and their penetration and critical damage.</figcaption>
+  </figure>
+</section>
+
+<section id="replay">
+  <h2>Watch a fight again</h2>
+  <p class="muted">Replay fight plays a fight back from the log: where everyone stood, who was hurt and how far the boss was down, at 1x to 5x.</p>
+  <figure class="shot">
+    <video id="replay-film" src="replay-film.mp4" poster="replay-film.webp" width="1680" height="1050" muted loop playsinline controls preload="none" aria-label="A film of a fight's replay, without sound: twelve numbered marks run through the corridors of Lucent Citadel, two of them drawing coloured trails, then stand around Xoryn while the boss's health bar falls. Beside them a table of everyone's health and the hits one tank took."></video>
+    <figcaption>A veteran Lucent Citadel group runs to Xoryn and takes on the boss, at five times the speed. The numbered marks are the players and the red ones the enemies; the rooms are drawn from the game's own 3D models. The players' names are hidden, which the app can do for any screenshot.</figcaption>
   </figure>
 </section>
 
@@ -425,5 +435,32 @@ footer nav a { margin-right: 18px; }
 </footer>
 
 </main>
+<script>
+// The film is fetched and played only while it is in view. A visitor who asked
+// for less motion starts it with its own button, and one who paused it is not
+// overruled by scrolling. Without this script the button is all there is.
+(function () {
+  var film = document.getElementById("replay-film");
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  if (!film || !("IntersectionObserver" in window)) return;
+  var paused = false, away = false;
+  film.addEventListener("play", function () { paused = false; });
+  film.addEventListener("pause", function () {
+    if (!away && !document.hidden) paused = true;
+    away = false;
+  });
+  new IntersectionObserver(function (entries) {
+    var seen = entries[entries.length - 1].intersectionRatio >= 0.25;
+    if (!seen && !film.paused) {
+      away = true;
+      film.pause();
+    } else if (seen && film.paused && !paused && !still.matches) {
+      var started = film.play();
+      if (started) started.catch(function () {});  // refused, to save power say
+    }
+  }, { threshold: 0.25 }).observe(film);
+  still.addEventListener("change", function () { if (still.matches) film.pause(); });
+})();
+</script>
 </body>
 </html>
