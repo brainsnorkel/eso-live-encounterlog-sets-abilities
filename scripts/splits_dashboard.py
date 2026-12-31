@@ -22,6 +22,13 @@ Where a figure comes from:
   them. A fight's role is that of the nearest boss fight in its session.
 - **What killed the player** is the ability that the log's own line of the death
   names. A fall has no name.
+- **A pull that the game cut in two**, as when the player dies in it, is one
+  pull, as in the app's own counts: with the end of its last part.
+- **A fight that two logs hold** counts once, from the log that has more of it.
+- **An ability's name** is the last that the log gave its id: the id of a
+  scribed skill has another name for each script that somebody in the group had.
+- **The players met** are those who were there in the fights that the filters
+  choose, not all of the session's.
 
 Whose year: the handle that logged the most sessions, or ``--me``. A log can add
 that player many times (up to 28 times in the maintainer's), so each line is
@@ -113,6 +120,15 @@ def gather(con, lines, me: str) -> dict:
     con.execute("""
         CREATE OR REPLACE TEMP TABLE mine AS SELECT log_id, unit_id, from_line, to_line FROM units
         WHERE is_local AND handle = ? ORDER BY log_id, from_line""", [me])
+    con.execute("""
+        CREATE OR REPLACE TEMP TABLE played AS SELECT f.* FROM fights f JOIN logs USING (log_id) SEMI JOIN mine USING (log_id)
+        QUALIFY row_number() OVER (PARTITION BY session_ms, from_ms ORDER BY to_ms DESC, log_id) = 1
+        ORDER BY log_id, from_line""")
+    con.execute(f"""
+        CREATE OR REPLACE TEMP TABLE renamed AS SELECT log_id, line_no, g.ability_id::INTEGER AS ability_id, g.name AS name
+        FROM (SELECT log_id, line_no, {survey_lake.fields_of('ABILITY_INFO')} AS g FROM other_lines
+              WHERE line_type = 'ABILITY_INFO')
+        WHERE (log_id, g.ability_id::INTEGER) IN (SELECT (log_id, ability_id) FROM abilities WHERE len(names) > 1)""")
     logs = con.execute("""
         SELECT log_id, session_ms / 1000.0, (session_ms + last_ms) / 1000.0, game_version FROM logs
         SEMI JOIN mine USING (log_id) ORDER BY session_ms, log_id""").fetchall()
@@ -142,9 +158,7 @@ def gather(con, lines, me: str) -> dict:
     visits, visit_at, visit_of, fights = [], {}, {}, []
     for log_id, fight, zone, difficulty, from_ms, to_ms in con.execute("""
             SELECT log_id, fight, coalesce(zone, ''), coalesce(difficulty, ''), from_ms, to_ms
-            FROM fights SEMI JOIN mine USING (log_id) ORDER BY log_id, fight""").fetchall():
-        if log_id not in session:
-            continue
+            FROM played ORDER BY log_id, fight""").fetchall():
         start, end, version = session[log_id]
         at = start + from_ms / 1000
         near = pull_near(at, start, end)
@@ -152,52 +166,54 @@ def gather(con, lines, me: str) -> dict:
         key = (log_id, places(zone or "Unknown"), difficulty.title() if difficulty != "NONE" else "", role)
         if key not in visit_at:
             visit_at[key] = len(visits)
-            visits.append([round(at), key[1], key[2], role, version, log_id])
+            visits.append([round(at), key[1], key[2], role, version, set()])
         visit_of[log_id, fight] = visit_at[key]
         fights.append([visit_at[key], round(at), round((to_ms - from_ms) / 1000, 1)])
 
     def inside(table: str, unit: str, columns: str, where: str) -> str:
         """The lines of *table* about the player's own *unit*, with their fight."""
         return f"""
-            SELECT c.log_id, f.fight, {columns} FROM {table} c
+            SELECT c.log_id, c.line_no, c.ability_id, f.fight, {columns} FROM {table} c
             ASOF JOIN mine m ON m.log_id = c.log_id AND m.unit_id = c.{unit} AND c.line_no >= m.from_line
-            ASOF JOIN fights f ON f.log_id = c.log_id AND c.line_no >= f.from_line
+            ASOF JOIN played f ON f.log_id = c.log_id AND c.line_no >= f.from_line
             WHERE c.line_no < m.to_line AND c.line_no < f.to_line AND {where}"""
 
-    named = "LEFT JOIN abilities a USING (log_id, ability_id)"
+    name = "coalesce(r.name, a.name)"
+    named = """c LEFT JOIN abilities a ON a.log_id = c.log_id AND a.ability_id = c.ability_id
+            ASOF LEFT JOIN renamed r ON r.log_id = c.log_id AND r.ability_id = c.ability_id AND c.line_no >= r.line_no"""
     died = ", ".join(f"'{result}'" for result in survey_lake.DEATH_RESULTS)
     deaths = []
-    for log_id, fight, ms, result, name in con.execute(f"""
-            SELECT log_id, fight, ms, action_result, a.name FROM (
-                {inside('combat_event', 'on_unit_id', 'c.ms, c.action_result, c.ability_id', f'c.action_result IN ({died})')}) {named}
-            ORDER BY log_id, ms""").fetchall():
+    for log_id, fight, ms, result, ability in con.execute(f"""
+            SELECT c.log_id, fight, ms, action_result, {name} FROM (
+                {inside('combat_event', 'on_unit_id', 'c.ms, c.action_result', f'c.action_result IN ({died})')}) {named}
+            ORDER BY 1, ms""").fetchall():
         at = session[log_id][0] + ms / 1000
-        what = "A fall or the like" if result == "KILLED_BY_SUBZONE" else name or "Unknown"
+        what = "A fall or the like" if result == "KILLED_BY_SUBZONE" else ability or "Unknown"
         deaths.append([visit_of[log_id, fight], round(at), names(what), boss_at(at)])
 
     hits = Counter()
     when = {}
-    for log_id, fight, name, value, ms in con.execute(f"""
-            SELECT log_id, fight, coalesce(a.name, 'Unknown'), max(hit_value), arg_max(ms, hit_value) FROM (
-                {inside('combat_event', 'source_unit_id', 'c.ms, c.hit_value, c.ability_id',
+    for log_id, fight, ability, value, ms in con.execute(f"""
+            SELECT c.log_id, fight, coalesce({name}, 'Unknown'), max(hit_value), arg_max(ms, hit_value) FROM (
+                {inside('combat_event', 'source_unit_id', 'c.ms, c.hit_value',
                         f'NOT c.target_is_source AND c.action_result IN {DAMAGE}')}) {named}
             GROUP BY ALL ORDER BY ALL""").fetchall():
-        key = (visit_of[log_id, fight], name)
+        key = (visit_of[log_id, fight], ability)
         if value > hits[key]:
             hits[key], when[key] = value, round(session[log_id][0] + ms / 1000)
     # The largest of a period are among the largest of its visits
     best = {}
-    for (visit, name), value in sorted(hits.items(), key=lambda item: -item[1]):
-        best.setdefault(visit, []).append([visit, names(name), value, when[visit, name]])
+    for (visit, ability), value in sorted(hits.items(), key=lambda item: -item[1]):
+        best.setdefault(visit, []).append([visit, names(ability), value, when[visit, ability]])
     hits = [row for visit in sorted(best) for row in best[visit][:HITS_KEPT]]
 
     casts = Counter()
-    for log_id, fight, name, count in con.execute(f"""
-            SELECT log_id, fight, a.name, count(*) FROM (
-                {inside('begin_cast', 'source_unit_id', 'c.ability_id', 'true')}) JOIN abilities a USING (log_id, ability_id)
+    for log_id, fight, ability, count in con.execute(f"""
+            SELECT c.log_id, fight, {name}, count(*) FROM (
+                {inside('begin_cast', 'source_unit_id', 'c.ms', 'true')}) {named}
             GROUP BY ALL ORDER BY ALL""").fetchall():
-        if name and not BASIC.match(name):
-            casts[visit_of[log_id, fight], names(name)] += count
+        if ability and not BASIC.match(ability):
+            casts[visit_of[log_id, fight], names(ability)] += count
 
     worn = Counter()
     for log_id, fight, seconds, sets in con.execute(f"""
@@ -208,24 +224,25 @@ def gather(con, lines, me: str) -> dict:
                 GROUP BY ALL HAVING count(DISTINCT g.slot) >= {WORN_PIECES}),
             outfits AS (SELECT log_id, line_no, list(set_id ORDER BY set_id) AS sets FROM pieces GROUP BY ALL)
             SELECT f.log_id, f.fight, (f.to_ms - f.from_ms) / 1000.0, o.sets
-            FROM fights f ASOF JOIN outfits o ON o.log_id = f.log_id AND f.to_line > o.line_no ORDER BY 1, 2""").fetchall():
+            FROM played f ASOF JOIN outfits o ON o.log_id = f.log_id AND f.to_line > o.line_no ORDER BY 1, 2""").fetchall():
         titles = {gear_set_data.get_set_name_by_id(str(number)) or f"Set {number}" for number in sets}
         for title in {title.removeprefix("Perfected ") for title in titles}:
             worn[visit_of[log_id, fight], names(title)] += seconds
 
-    met, people = {}, Names()
-    for log_id, handle in con.execute("""
-            SELECT DISTINCT log_id, handle FROM units SEMI JOIN mine USING (log_id)
-            WHERE unit_type = 'PLAYER' AND NOT is_local AND handle NOT IN ('', ?) ORDER BY 1, 2""", [me]).fetchall():
-        met.setdefault(log_id, []).append(people(handle))
+    people = Names()
+    for log_id, fight, handle in con.execute("""
+            SELECT DISTINCT f.log_id, f.fight, u.handle FROM played f JOIN units u
+            ON u.log_id = f.log_id AND u.from_line < f.to_line AND u.to_line > f.from_line
+            WHERE u.unit_type = 'PLAYER' AND NOT u.is_local AND u.handle NOT IN ('', ?) ORDER BY 1, 2, 3""", [me]).fetchall():
+        visits[visit_of[log_id, fight]][5].add(people(handle))
 
-    own = [_pull(line, me, places, bosses, versions) for line in pulls]
+    own = [_pull(parts, me, places, bosses, versions) for parts in _joined(pulls)]
     return {
         "made": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "logs": len(logs), "outcomes": OUTCOMES, "roles": ROLES,
         "names": names.list, "places": [[place, place in trials] for place in places.list],
         "versions": versions.list,
-        "visits": [[*visit[:5], met.get(visit[5], [])] for visit in visits],
+        "visits": [[*visit[:5], sorted(visit[5])] for visit in visits],
         "fights": fights, "deaths": deaths, "hits": hits,
         "casts": [[*key, count] for key, count in casts.items()],
         "worn": [[*key, round(seconds)] for key, seconds in worn.items()],
@@ -238,15 +255,36 @@ def _boss(line: dict) -> str:
     return encounter.name if encounter else line["boss"]
 
 
-def _pull(line: dict, me: str, places, bosses, versions) -> list:
+def _names(line: dict) -> set[str]:
+    return {_boss(line), *(line.get("bosses") or [line["boss"]])}
+
+
+def _joined(lines) -> list[list[dict]]:
+    """The pulls that the boss fights make, each a list of one or more: as
+    pull_outcome.pulls joins those that the game cut in two. The app's record
+    can hold a fight twice, as an older version of it cut it; the second then
+    goes on from the first as well, and is no pull of its own."""
+    pulls = []
+    for line in lines:
+        before = pulls[-1][-1] if pulls else None
+        if line.get("continues") and before and _names(line) & _names(before):
+            pulls[-1].append(line)
+        else:
+            pulls.append([line])
+    return pulls
+
+
+def _pull(parts: list[dict], me: str, places, bosses, versions) -> list:
+    """The page's row of a pull: it began as its first part and ended as its last."""
+    first, line = parts[0], parts[-1]
     row = _own_row(line, me)
     outcome = OUTCOMES.index(line["outcome"]) if line["outcome"] in OUTCOMES else OUTCOMES.index("unseen")
-    return [round(line["start_s"]), places(line["zone"] or "Unknown"),
+    return [round(first["start_s"]), places(line["zone"] or "Unknown"),
             line["difficulty"].title() if line["difficulty"] != "NONE" else "", row.get("role", ""),
-            versions(fight_index.short_version(line["game"])), bosses(_boss(line)), outcome, line["health_left"],
-            line["duration_s"], row.get("boss_dps", 0), line["group_boss_dps"],
-            # Two halves of a pull the game cut in two: their dps are not compared
-            int(bool(line.get("cut") or line.get("continues")))]
+            versions(fight_index.short_version(line["game"])), bosses(_boss(first)), outcome, line["health_left"],
+            line["duration_s"] if line is first else round(line["end_s"] - first["start_s"], 1), row.get("boss_dps", 0), line["group_boss_dps"],
+            # A cut pull's dps is that of its last part: not to be compared
+            int(any(part.get("cut") or part.get("continues") for part in parts))]
 
 
 def page(data: dict) -> str:
@@ -267,8 +305,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     out = (args.out or args.lake / "dashboard.html").resolve()
     survey_lake.not_in_a_checkout(out)
-    if args.logs:
-        survey_lake.add(args.logs, args.lake, args.workers)
+    failed = survey_lake.add(args.logs, args.lake, args.workers).failed if args.logs else {}
     if args.fights is None:
         import app_config
         args.fights = fight_index.index_path(app_config.default_config_path())
@@ -277,15 +314,16 @@ def main(argv=None) -> int:
     with survey_lake.connect(args.lake) as con:
         me = args.me or main_handle(con)
         data = gather(con, index.lines.values(), me)
+    data["unread"] = len(failed)
     if args.me_shown:
         data["me"] = me
     out.write_text(page(data), encoding="utf-8", newline="\n")
-    print(f"{out}: {data['logs']} logs, {len(data['fights'])} fights, {len(data['pulls'])} boss fights of the app's record")
+    print(f"{out}: {data['logs']} logs, {len(data['fights'])} fights, {len(data['pulls'])} boss pulls of the app's record")
     if not data["pulls"]:
         print(f"no boss fights of this player in {args.fights}: build the fight history in the app for kills, wipes and dps")
     if not args.no_open:
         webbrowser.open(out.as_uri())
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

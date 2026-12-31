@@ -131,6 +131,33 @@ class TestGather:
         data = ask([me(5), friend(6), player(7, 3, "Nobody", ""), *FIGHT])
         assert data["visits"] == [[START + 10, 0, "Veteran", "", 0, [0]]]
 
+    def test_players_met_were_there_in_the_fights(self, ask):
+        """Not all of the session's: who left before a place was not met there."""
+        there = '40000,ZONE_CHANGED,1389,"Bal Sunnar",VETERAN'
+        data = ask([me(5), friend(6), *FIGHT, "35000,UNIT_REMOVED,2", there, player(41000, 3, "New One", "@new-one"),
+                    "50000,BEGIN_COMBAT", "60000,END_COMBAT", player(70000, 4, "Late One", "@late-one")])
+        assert [(data["places"][visit[1]][0], visit[5]) for visit in data["visits"]] == [("Kyne's Aegis", [0]), ("Bal Sunnar", [1])]
+
+    def test_an_id_with_several_names_has_its_last(self, ask):
+        """A scribed skill's id is named anew for each script in the group."""
+        named_as = '{},ABILITY_INFO,99,"{} Contingency","/a.dds",F,T'
+        data = ask([me(5), monster(7, 30), named_as.format(8, "Chilling"), FIGHT[0], cast(11000, 1, 99), named_as.format(12000, "Fiery"),
+                    cast(13000, 1, 99), cast(14000, 1, 99), hit(15000, 1, 30, value=70, ability=99), hit(16000, 30, 1, "DIED", 0, 99), FIGHT[1]])
+        assert named(data, data["casts"]) == [[0, "Chilling Contingency", 1], [0, "Fiery Contingency", 2]]
+        assert named(data, data["hits"]) == [[0, "Fiery Contingency", 70, START + 15]]
+        assert named(data, data["deaths"], 2) == [[0, START + 16, "Fiery Contingency", -1]]
+
+    def test_a_fight_in_two_logs_counts_once(self, tmp_path):
+        """From the log that has all of it: here the other ends in the fight."""
+        lines = [*ABILITIES, ZONE, me(5), FIGHT[0], cast(11000, 1, FLAIL)]
+        write(tmp_path / "logs", "a.log", [begin(), *lines, "12000,END_LOG"])
+        write(tmp_path / "logs", "b.log", [begin(), *lines, cast(13000, 1, FLAIL), FIGHT[1]])
+        report = lake.add(tmp_path / "logs", tmp_path / "lake", say=lambda text: None)
+        assert len(report.twice) == 1
+        with lake.connect(tmp_path / "lake") as con:
+            data = dashboard.gather(con, [], ME)
+        assert (data["fights"], named(data, data["casts"])) == ([[0, START + 10, 20.0]], [[0, "Flail", 2]])
+
 
 class TestTheAppsRecord:
     def test_a_fight_has_the_role_of_the_nearest_boss_fight(self, ask):
@@ -152,6 +179,18 @@ class TestTheAppsRecord:
                                  [START + 70, *same, dashboard.OUTCOMES.index("unseen"), 0.0, 20, 300, 900, 0]]
         assert (data["versions"], data["bosses"]) == (["12.1"], ["Yandir the Butcher"])
 
+    def test_a_pull_that_the_game_cut_in_two_is_one(self, ask):
+        """Began as its first part, ended as its last."""
+        data = ask([me(5), *FIGHT, "200000,END_LOG"], pull(10, outcome="wipe", health_left=60.0, cut=True),
+                   pull(35, outcome="left", health_left=50.0, cut=True, continues=True), pull(60, secs=15, continues=True), pull(100))
+        assert [(row[0], data["outcomes"][row[6]], row[7], row[8], row[11]) for row in data["pulls"]] == [
+            (START + 10, "kill", 0.0, 65, 1), (START + 100, "kill", 0.0, 20, 0)]
+
+    def test_a_part_without_its_pull_is_a_pull(self, ask):
+        """The part before is not in the record, or is of another boss."""
+        data = ask([me(5), *FIGHT, "200000,END_LOG"], pull(10, continues=True), pull(40, boss="Lord Falgravn", continues=True))
+        assert [row[0] for row in data["pulls"]] == [START + 10, START + 40]
+
     def test_only_this_players_and_only_of_these_logs(self, ask):
         """Another's record, or another folder's, adds nothing."""
         data = ask([me(5), *FIGHT], pull(), pull(12, local=FRIEND), pull(-5000), pull(9000))
@@ -165,13 +204,13 @@ class TestTheAppsRecord:
 
 
 class TestThePage:
-    def write(self, tmp_path, *more, lines=None, pulls=None):
+    def write(self, tmp_path, *more, lines=None, pulls=None, code=0):
         lines = [me(5), friend(6), *FIGHT] if lines is None else lines
         pulls = [pull()] if pulls is None else pulls
         write(tmp_path / "logs", "a.log", [begin(), *ABILITIES, ZONE, *lines])
         (tmp_path / "fights.jsonl").write_text("".join(json.dumps(line) + "\n" for line in pulls), encoding="utf-8")
         assert dashboard.main(["--logs", str(tmp_path / "logs"), "--lake", str(tmp_path / "lake"),
-                               "--fights", str(tmp_path / "fights.jsonl"), "--no-open", *more]) == 0
+                               "--fights", str(tmp_path / "fights.jsonl"), "--no-open", *more]) == code
         return (tmp_path / "lake" / "dashboard.html").read_text(encoding="utf-8")
 
     def data(self, html):
@@ -197,6 +236,10 @@ class TestThePage:
         html = self.write(tmp_path, pulls=())
         assert self.data(html)["pulls"] == [] and len(self.data(html)["fights"]) == 1
         assert "build the fight history in the app" in capsys.readouterr().out
+
+    def test_a_log_that_cannot_be_read_is_told(self, tmp_path):
+        write(tmp_path / "logs", "broken.log", ["no log at all"])
+        assert self.data(self.write(tmp_path, code=1))["unread"] == 1
 
     def test_the_page_asks_no_other_server(self):
         html = dashboard.TEMPLATE.read_text(encoding="utf-8").replace("http://www.w3.org/2000/svg", "")

@@ -226,12 +226,16 @@ def _pattern(folder, name: str) -> str:
     return _quoted(f"{glob.escape(Path(folder).as_posix())}/{name}")
 
 
-def _shape(line_type: str) -> str:
-    """The rows of a line type with ``g``, its fields as text."""
+def fields_of(line_type: str) -> str:
+    """SQL for the fields of ``line``, a line of that type, as text."""
     pattern, fields = SHAPES[line_type]
     names = ", ".join(_quoted(f) for f in fields)
-    return (f"(SELECT line_no, ms, regexp_extract(line, {_quoted(pattern)}, [{names}]) AS g "
-            f"FROM other WHERE line_type = '{line_type}')")
+    return f"regexp_extract(line, {_quoted(pattern)}, [{names}])"
+
+
+def _shape(line_type: str) -> str:
+    """The rows of a line type with ``g``, its fields as text."""
+    return f"(SELECT line_no, ms, {fields_of(line_type)} AS g FROM other WHERE line_type = '{line_type}')"
 
 
 def _numbers(text: str) -> str:

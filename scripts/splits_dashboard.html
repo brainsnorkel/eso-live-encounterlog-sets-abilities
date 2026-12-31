@@ -276,7 +276,7 @@ function tiles(c) {
     ["Deaths an hour", time ? tenth(c.deaths.length / hours(time)) : "–"],
     ["Other players met", whole(met.size)]];
   $("tiles").replaceChildren(...list.map(([label, value]) => h("div", {class: "tile"}, h("div", {class: "label"}, label), h("div", {class: "value"}, value))));
-  $("basis").textContent = `From ${plural(c.fights.length, "fight")} in ${plural(c.visits.length, "visit")} to a zone, and ${plural(c.pulls.length, "boss fight")} of the app's record. All the hours below are hours in combat.`;
+  $("basis").textContent = `From ${plural(c.fights.length, "fight")} in ${plural(c.visits.length, "visit")} to a zone, and ${plural(c.pulls.length, "boss pull")} of the app's record. All the hours below are hours in combat.`;
 }
 
 function calendar(c) {
@@ -513,9 +513,10 @@ function draw() {
 const times = [...D.visits.map(v => v[0]), ...D.pulls.map(p => p[0])];
 if (D.me) $("title").textContent = "Split logs of " + D.me;
 $("span").textContent = times.length ? `${plural(D.logs, "log")}, ${day(Math.min(...times))} to ${day(newest)}` : "No fights in these logs";
+if (D.unread) $("span").textContent += `. ${plural(D.unread, "log")} could not be read and ${D.unread === 1 ? "is" : "are"} missing here`;
 $("foot").textContent = `Made ${new Date(D.made).toLocaleString("en-GB", {dateStyle: "medium", timeStyle: "short"})}. ` +
   "Boss fights, their results, damage per second and roles are the app's own figures; the rest is counted from the logs, inside fights as the game marks them. " +
-  "A fight has the role of the nearest boss fight of its session, or none. Other players are counted, never named.";
+  "A fight has the role of the nearest boss fight of its session, or none. A pull that the game cut in two is one pull. Other players are counted in the fights they were there for, never named.";
 for (const id of ["period", "place", "role"]) $(id).addEventListener("change", draw);
 $("filters").addEventListener("submit", e => e.preventDefault());
 let waiting;
