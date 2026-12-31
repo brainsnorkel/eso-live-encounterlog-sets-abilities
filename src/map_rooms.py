@@ -36,7 +36,7 @@ from the moment half of the living players are at those stairs (HALF), and no
 floor comes back. In the ten pulls of the maintainer's logs that is 7 to 10 s
 after each of her two Escapes, and at no other time.
 
-A way that one fight goes from room to room, 650 m long in Xoryn's hard mode,
+A way that one fight goes from room to room, 1.3 km long in Xoryn's hard mode,
 is drawn as many squares, each overlapping the next, and so is the one place
 too wide for a single sharp picture, Opulent Ordeal. Their rows share a word:
 
@@ -44,7 +44,10 @@ too wide for a single sharp picture, Opulent Ordeal. Their rows share a word:
 
 A fight in two of them has them all (rooms_of), so the way ahead is there from
 the start and a passage the group ran through in three seconds is no gap. One
-that stays in a single square, as Xoryn's own fight does, has that one.
+that stays in a single square has that one: a pull in Xoryn's chamber alone
+that the group loses, say. At a kill it walks out into the court behind, the
+next square, and from A_ROOM of the places there on the fight has the whole
+way.
 
 No Qt here, so self_check can read the table.
 """
