@@ -66,7 +66,9 @@ as FADED and GAINED a millisecond or two apart and gives two rows.
   keeps food, passives and more through a death, and the game writes the end of
   most of the rest. So a player's copy ends there only if nothing later shows
   it: no FADED or UPDATED of its own before its next GAINED, and no PLAYER_INFO
-  that lists it.
+  that lists it. The paper's scanner has left UPDATED out since (its version
+  0.8, issue #680): by the hits, a fifth to a third of the copies that such a
+  line names next after a death had ended with it. Here they still count.
 - **An effect that only a PLAYER_INFO names** stands from that line, with no
   caster, until a line that names the effect, a PLAYER_INFO without it, or the
   above. It was there earlier too, but no line says since when.

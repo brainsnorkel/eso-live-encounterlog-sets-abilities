@@ -13,7 +13,7 @@ EFFECTS. Each effect counts in one part of the game's damage formula
 - DAMAGE is a factor on the hit, measured and not read from the game: a
   buff to weapon and spell damage is worth more to a player who has less
   of it, so what a hit gains from 430 points is not in the log. The
-  factors are the group buffs study's (version 0.7, 406 logs of 2026), the
+  factors are the group buffs study's (version 0.8, 406 logs of 2026), the
   "mean factor while up" of its Appendix A: from pairs of hits by one player
   with one skill on one boss, the buff on one hit and not on the other, the
   average over every hit the buff stood on. (Minor Savagery or Prophecy is
@@ -152,22 +152,22 @@ EFFECTS: tuple[Effect, ...] = (
     # the study counted on average (its section 4.11). In small groups that is
     # 45 fights, 42 of them with one wearer. Counting them needs their ticks
     _points("Touch of Z'en", "enemies", TAKEN, "455", "126597", value=4.3, says=5, small=2.0),
-    _factor("Major Courage", 1.0512, 1.0646, 430, NAMED, "109966"),
-    _factor("Minor Courage", 1.034, 1.0377, 215, NAMED,
+    _factor("Major Courage", 1.0512, 1.0642, 430, NAMED, "109966"),
+    _factor("Minor Courage", 1.0355, 1.0375, 215, NAMED,
             "121878 137348 147417 159310 159341 159352 159356 172721 175664 183579 186230 186235 187940 259634"),
-    _factor("Powerful Assault", 1.0356, 1.0444, 307, "180", "61763 61771"),
-    _factor("Pearlescent Ward", 1.0185, 1.0178, 180, "648", "171900 172621"),
-    _factor("Major Slayer", 1.0674, 1.0793, 10, NAMED, "93109"),
-    _factor("Major Berserk", 1.0555, 1.07, 10, NAMED, "61745 267420"),
-    _factor("Minor Berserk", 1.0315, 1.0367, 5, NAMED,
+    _factor("Powerful Assault", 1.0355, 1.0444, 307, "180", "61763 61771"),
+    _factor("Pearlescent Ward", 1.019, 1.0178, 180, "648", "171900 172621"),
+    _factor("Major Slayer", 1.0675, 1.0793, 10, NAMED, "93109"),
+    _factor("Major Berserk", 1.0602, 1.0694, 10, NAMED, "61745 267420"),
+    _factor("Minor Berserk", 1.0331, 1.0369, 5, NAMED,
             "61744 62636 80471 80481 114862 123323 150782 175655 196184 242718 243916 258640 267570"),
     # Two names each, and one buff: since 12.1 the game writes one name for
     # both, and before that the second changed nothing on top of the first
-    _factor("Major Brutality or Sorcery", 1.0844, 1.0866, 20, "61",
+    _factor("Major Brutality or Sorcery", 1.0888, 1.0882, 20, "61",
             "36903 61665 61687 62147 62240 62387 62415 63227 64555 64558 72933 72936 76518 85623 86685 86695"
             " 89107 89110 92503 92512 95125 126670 131311 131341 131343 131344 131350 167853 168215 168273"
             " 168281 168282 168447 183049 228043 228044 228045 228046 261904 265932 267554 267555"),
-    _factor("Minor Brutality or Sorcery", 1.0473, 1.0455, 10, BY_HAND,
+    _factor("Minor Brutality or Sorcery", 1.0477, 1.0457, 10, BY_HAND,
             "61662 61685 61799 62800 120017 120023 259761"),
     # Critical chance: 6 points of it, worth the more the larger the player's
     # critical damage is and the fewer of their hits are critical without it
@@ -175,16 +175,16 @@ EFFECTS: tuple[Effect, ...] = (
             "61666 61691 61882 61898 62319 62320 79447 120028 120029"),
     _factor("Aggressive Horn's larger pools", 1.0229, 1.0229, 10, BY_HAND, "40224 94800 120021 120025"),
     _factor("Aura of Pride", 1.0265, 1.0265, 260, "627", "163401"),
-    _factor("Resonating Glyphic", 1.0176, 1.0176, 200, BY_HAND, "194207"),
-    _factor("Magical Banner", 1.0279, 1.0303, None, BY_HAND, "217705"),
-    _factor("Shattering Banner", 1.0414, 1.0414, None, BY_HAND, "227004"),
-    _factor("Bright Harbinger", 1.041, 1.0588, None, BY_HAND, "263672 266179"),
-    _factor("Calculated Defense", 1.0265, 1.0307, None, BY_HAND, "263873 264991 268274"),
-    _factor("Standard of Might", 1.0352, 1.0578, None, BY_HAND, "32948 32950 32956"),
+    _factor("Resonating Glyphic", 1.0178, 1.0178, 200, BY_HAND, "194207"),
+    _factor("Magical Banner", 1.0276, 1.0303, None, BY_HAND, "217705"),
+    _factor("Shattering Banner", 1.0417, 1.0417, None, BY_HAND, "227004"),
+    _factor("Bright Harbinger", 1.0408, 1.0579, None, BY_HAND, "263672 266179"),
+    _factor("Calculated Defense", 1.0265, 1.0301, None, BY_HAND, "263873 264991 268274"),
+    _factor("Standard of Might", 1.0277, 1.0359, None, BY_HAND, "32948 32950 32956"),
     # On the target, but the study found no sum they belong to
-    _factor("Off Balance", 1.0385, 1.0118, None, BY_HAND,
+    _factor("Off Balance", 1.0383, 1.0118, None, BY_HAND,
             "34733 34737 39077 45834 45902 62988 120014 125750 130139 130145 131562 137312", "enemies"),
-    _factor("Heat Shock", 1.0167, 1.0356, None, BY_HAND, "134340", "enemies"),
+    _factor("Heat Shock", 1.0164, 1.0354, None, BY_HAND, "134340", "enemies"),
 )
 INDEX = {effect.name: at for at, effect in enumerate(EFFECTS)}
 

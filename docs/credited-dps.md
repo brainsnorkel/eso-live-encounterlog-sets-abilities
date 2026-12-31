@@ -22,8 +22,8 @@ In a hurry? Read [the three columns](#reading-the-list) and [what the figure can
 Click a player's name in a boss fight and open the **Credited DPS** tab (Alt+S). The top of the page reads like this:
 
 ```text
-Credited DPS 82.1k · 17.7% of the group's boss damage
-3.0k · 0.7% own hits without the others' buffs, plus 79.1k · 17.1% credit
+Credited DPS 82.7k · 17.8% of the group's boss damage
+3.0k · 0.7% own hits without the others' buffs, plus 79.7k · 17.2% credit
 Over the group's 4:44 on the bosses. The player's own DPS over that time is 5.3k · 1.1%, and 2.3k of it came from the others' buffs.
 ```
 
@@ -156,7 +156,7 @@ Each figure is an average over the fights in which the thing covered at least 10
 The values of the buffs and debuffs come from two places:
 
 - **The game's own numbers**, for everything that lowers armour, raises critical damage or makes the boss take more damage: 5,948 armour for Major Breach, 10% for Major Vulnerability. The game's damage formula says what they do to a hit.
-- **The project's own paper**, for the rest, such as Major Courage and Major Slayer: [*Which ESO PvE group buffs and debuffs add the most DPS?*](https://esologtail.com/research/group-buff-values/) (version 0.7).
+- **The project's own paper**, for the rest, such as Major Courage and Major Slayer: [*Which ESO PvE group buffs and debuffs add the most DPS?*](https://esologtail.com/research/group-buff-values/) (version 0.8).
 
 The paper took about 5 million pairs of hits from 406 encounter logs: the same skill of the same player on the same target, a few seconds apart. In about 1.4 million of them exactly one buff or debuff had come or gone in between, and the difference between the two hits is what it does ([section 3.2](https://esologtail.com/research/group-buff-values/#3-2-pairs-of-hits)). The pairs also agree with the game's own numbers. What the guide above uses from the paper:
 
