@@ -321,6 +321,18 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(row["uptime_pct"], 0.0)
         self.assertTrue(row["expected"])  # the red 0% row
 
+    def test_who_left_the_group_in_the_fight_is_in_none_of_its_figures(self):
+        """The rules read the group as it stood at the fight's end, its
+        number and its buffs alike. The timeline's share counts the one who
+        left (issue #652); counted in the number alone they made a large
+        group of this, in which "nobody" had the Major Courage they had."""
+        lines = _session(courage=SPELL_POWER_CURE, breach=True, crusher_gear=INFUSED_CRUSHER)
+        ended = int(lines[-1].split(",")[0])
+        lines.insert(-1, f'{ended - 1},UNIT_CHANGED,3,3,4,"Char3","@player3",1003,50,3224,0,PLAYER_ALLY,F')
+        [entry] = session_fights(lines)
+        self.assertEqual([player["group"] for player in entry.player_names], [True] * 5)
+        self.assertEqual(entry.group_issues, [])
+
     def test_a_group_without_its_kit(self):
         entry, found = self._found()
         self.assertEqual([f["rule"] for f in found],

@@ -109,11 +109,12 @@ class TestRuleText(unittest.TestCase):
 
         # Five group buffs are expected in a large group, Major Breach
         # (issue #243) and the taunt in any group; Powerful Assault (issue
-        # #48) and the rest nowhere
+        # #48) and the rest nowhere. It and Major Slayer say how much of the
+        # group had them (issue #652)
         self.assertEqual(rules, [
-            *(rule(name, "group", "uptime", "large")
-              for name in ("Major Courage", "Major Slayer", "Lucent Echoes", "Major Force")),
-            rule("Major Berserk", "group"), rule("Powerful Assault", "group"),
+            rule("Major Courage", "group", "uptime", "large"), rule("Major Slayer", "group", "each", "large"),
+            rule("Lucent Echoes", "group", "uptime", "large"), rule("Major Force", "group", "uptime", "large"),
+            rule("Major Berserk", "group"), rule("Powerful Assault", "group", "each"),
             rule("Pearlescent Ward", "group", "uptime", "large"),
             rule("Taunt", "boss", "each", "small", "large"), rule("Major Breach", "boss", "uptime", "small", "large"),
             rule("Major Vulnerability", "boss"), rule("Alkosh", "boss"), rule("Touch of Z'en", "boss", "dots"),
@@ -320,9 +321,57 @@ class TestRuleText(unittest.TestCase):
                 expected.insert(expected.index("Pearlescent Ward = 172621 on group expected large") + 1,
                                 MAJOR_BERSERK_RULE)
                 once = upgrade_rules_text(text, 7)
-                self.assertEqual(once, "\n".join(expected) + "\n")
+                self.assertEqual(once, upgrade_rules_text("\n".join(expected) + "\n", 8))
                 self.assertEqual(upgrade_rules_text(once, 7), once)  # safe to repeat
-                self.assertEqual(upgrade_rules_text(text, 8), text)
+                self.assertEqual(upgrade_rules_text(text, 9), text)
+
+    def test_upgrade_to_9_leaves_a_measure_named_in_the_defaults_of_7(self):
+        """Version 8 puts today's defaults in the place of a text that says
+        what the old ones did. One that names a measure on a line of
+        SHARE_OF_GROUP says the same and is its owner's all the same: the
+        word stays, and version 9 leaves it."""
+        [line] = [line for line in self.SAVED_7.splitlines() if line.startswith("Powerful Assault")]
+        text = upgrade_rules_text(self.SAVED_7.replace(line, line + " uptime"), 7)
+        kinds = {rule.name: rule.kind for rule in parse_rules(text)[0]}
+        self.assertEqual((kinds["Powerful Assault"], kinds["Major Slayer"]), ("uptime", "each"))
+        self.assertIn(line + " uptime", text)
+        self.assertIn("Major Berserk", kinds)
+
+    def test_upgrade_to_9_measures_the_two_by_the_share_of_the_group(self):
+        """Issue #652: Powerful Assault and Major Slayer say how much of the
+        group had them. A saved line on the default's id with no measure of
+        its own gets ``each``; its place, spacing and ``expected`` stay, and
+        so do a line with another id, scope or measure, or another name."""
+        text = ("Major Slayer     = 93109 on group expected large\n"
+                "Powerful Assault = 61771 on group\n"
+                "Major Courage    = 109966 on group expected large\n")
+        new = ("Major Slayer     = 93109 on group each expected large\n"
+               "Powerful Assault = 61771 on group each\n"
+               "Major Courage    = 109966 on group expected large\n")
+        self.assertEqual(upgrade_rules_text(text, 8), new)
+        self.assertEqual(upgrade_rules_text(new, 8), new)  # safe to repeat
+        self.assertEqual(upgrade_rules_text(text, 9), text)  # taken off again since: theirs
+        for old, new in {"powerful assault=61771": "powerful assault=61771 each",
+                         "Powerful Assault = 61771 group": "Powerful Assault = 61771 group each",
+                         "Major Slayer = 93109 expected all": "Major Slayer = 93109 expected all each",
+                         "Major Slayer = 93109 ON GROUP expected small": "Major Slayer = 93109 ON GROUP each expected small",
+                         "# Powerful Assault = 61771 on group": "# Powerful Assault = 61771 on group each"}.items():
+            with self.subTest(old):
+                self.assertEqual(upgrade_rules_text(old, 8), new)
+                self.assertEqual(parse_rules(new.lstrip("# "))[1], [])
+                self.assertEqual(parse_rules(new.lstrip("# "))[0][0].kind, "each")
+        for own in ("Powerful Assault = 61771 on self", "Powerful Assault = 61771 61763 on group",
+                    "Powerful Assault = 61771 on group uptime", "Powerful Assault = 61771 on group stacks",
+                    "PA = 61771 on group", "Major Slayer = 135923 on group", "Powerful Assault = 61771 on mobs"):
+            with self.subTest(own):
+                self.assertEqual(upgrade_rules_text(own, 8), own)
+
+    def test_upgrade_to_9_gives_rules_nobody_edited_the_new_defaults(self):
+        """The defaults of 0.65.0 to 0.87.0 become today's, line for line."""
+        saved = (DEFAULT_RULES.replace("93109 on group each expected", "93109 on group expected")
+                 .replace("61771 on group each\n", "61771 on group\n"))
+        self.assertNotEqual(saved, DEFAULT_RULES)
+        self.assertEqual(upgrade_rules_text(saved, 8), DEFAULT_RULES)
 
     def test_upgrade_to_8_adds_the_two_by_name(self):
         """Without the lines they follow, at the end; one of the name, live,
@@ -732,6 +781,11 @@ class TestFightsWithoutABoss(unittest.TestCase):
         self.assertEqual(zen["text"], "Z'en:4.0/4 on 1 of 2 mobs")
 
 
+# Three players of the group, and one of the zone who is not in it
+FOUR = {"1": ("self", None, None), "2": ("group", None, None), "3": ("group", None, None),
+        "9": ("group", None, None)}
+
+
 class TestEach(unittest.TestCase):
     """``each``: the mean over the units of each one's own share, measured
     over the time the unit was in the fight (the taunt's measure)."""
@@ -770,7 +824,92 @@ class TestEach(unittest.TestCase):
         t.record("FADED", "109966", "2", "1", 30000, "group")
         [c] = t.snapshot(0, 60000, units={"1": ("self", None, None), "2": ("group", None, None),
                                           "3": ("group", None, None)})
-        self.assertEqual((c["text"], c["uptime_pct"]), ("Courage:50%", 50.0))
+        self.assertEqual((c["text"], c["uptime_pct"]), ("Courage:50% of group", 50.0))
+
+    def test_a_group_each_rule_counts_who_had_it_moment_by_moment(self):
+        """Issue #652: how many of the group had the buff, in steps, the time
+        it was on nobody left out. The figure is their average over the fight
+        as a share of the group, so the row's bar and its label agree. Two
+        casters' copies on one player are one player."""
+        t = _tracker("PA = 61771 on group each\nAny = 61771 on group\n")
+        for unit, start, end, caster in (("1", 5000, 37000, "5"), ("2", 17000, 37000, "5"),
+                                         ("2", 27000, 47000, "6"), ("1", 57000, 90000, "5")):
+            t.record("GAINED", "61771", unit, "1", start, "group", source_id=caster)
+            t.record("FADED", "61771", unit, "1", end, "group", source_id=caster)
+        share, anyone = t.snapshot(7000, 67000, units=FOUR, group={"1", "2", "3"})
+        self.assertEqual((share["players"], share["reached"]), (3, 2))
+        self.assertEqual(share["counts"], [[0, 10000, 1], [10000, 30000, 2], [30000, 40000, 1], [50000, 60000, 1]])
+        average = sum((end - start) * count for start, end, count in share["counts"]) / 60000
+        self.assertEqual(share["uptime_pct"], round(100 * average / 3, 1))
+        self.assertEqual((share["text"], share["uptime_pct"]), ("PA:39% of group", 38.9))
+        self.assertEqual((anyone["text"], anyone["uptime_pct"]), ("Any:83%", 83.3))
+        self.assertNotIn("counts", anyone)
+
+    def test_a_group_each_rule_bridges_a_refresh(self):
+        """A buff refreshed by a FADED and a GAINED moments apart never left:
+        no step down and up again for it, as its bar has no gap
+        (MERGE_GAP_MS), whoever cast the next one. A longer gap is one. The
+        players' lines come mixed, as in a log."""
+        t = _tracker("PA = 61771 on group each\n")
+        for start, end, caster in ((0, 20000, "5"), (20020, 40000, "5"), (40050, 50000, "6"), (50051, 60000, "6")):
+            for change, at in (("GAINED", start), ("FADED", end)):
+                for unit in ("1", "2"):
+                    t.record(change, "61771", unit, "1", at, "group", source_id=caster)
+        [pa] = t.snapshot(0, 60000, units=FOUR, group={"1", "2", "3"})
+        self.assertEqual(pa["counts"], [[0, 50000, 2], [50051, 60000, 2]])
+
+    def test_a_group_each_rule_leaves_out_who_is_not_in_the_group(self):
+        """A stranger in the zone, and a member who was not at the fight, are
+        neither among those counted nor in the group's number."""
+        t = _tracker("PA = 61771 on group each\n")
+        for unit in ("1", "9", "8"):
+            t.record("GAINED", "61771", unit, "1", 0, "group")
+        [pa] = t.snapshot(0, 60000, units=FOUR, group={"1", "2", "3"})
+        self.assertEqual((pa["players"], pa["counts"]), (3, [[0, 60000, 1]]))
+        self.assertEqual(pa["text"], "PA:33% of group")
+        # Without word of the group, everyone the engine calls a player
+        [pa] = t.snapshot(0, 60000, units=FOUR, group=None)
+        self.assertEqual((pa["players"], pa["counts"]), (4, [[0, 60000, 2]]))
+
+    def test_a_group_each_rule_without_a_group_reads_as_on_anyone(self):
+        """The engine knows of no group here: the strangers are not one, so
+        there is no share, and the row says how long anyone had it."""
+        t = _tracker("PA = 61771 on group each\nAny = 61771 on group\n")
+        for unit, start, end in (("2", 0, 30000), ("3", 20000, 45000)):
+            t.record("GAINED", "61771", unit, "1", start, "group")
+            t.record("FADED", "61771", unit, "1", end, "group")
+        pa, anyone = t.snapshot(0, 60000, units=FOUR, group=set())
+        self.assertEqual((pa["text"], pa["uptime_pct"]), ("PA:75%", 75.0))
+        self.assertEqual((pa["uptime_pct"], pa["intervals"]), (anyone["uptime_pct"], anyone["intervals"]))
+        self.assertNotIn("counts", pa)
+
+    def test_a_group_each_rule_knows_a_player_back_on_another_unit(self):
+        """A member who left and came back in the fight has a second unit id
+        and is one player still: never 13 in a group of 12."""
+        t = _tracker("PA = 61771 on group each\n")
+        t.record("GAINED", "61771", "2", "1", 0, "group")
+        t.forget_unit("2", 20000)
+        t.record("GAINED", "61771", "22", "1", 30000, "group")
+        [pa] = t.snapshot(0, 60000, units=FOUR, group={"1", "2", "3"},
+                          player_of=lambda unit: {"22": "2"}.get(unit, unit))
+        self.assertEqual((pa["players"], pa["counts"]), (3, [[0, 20000, 1], [30000, 60000, 1]]))
+        self.assertEqual(pa["uptime_pct"], 27.8)  # 50 of 60 s on one of three
+
+    def test_a_player_alone_has_an_uptime_and_no_share(self):
+        """Alone, or with companions only, the group is one player: the row
+        reads and looks as a rule on anyone does."""
+        t = _tracker("PA = 61771 on group each\n")
+        t.record("GAINED", "61771", "1", "1", 0, "self")
+        t.record("FADED", "61771", "1", "1", 15000, "self")
+        [pa] = t.snapshot(0, 60000, units=FOUR, group={"1"})
+        self.assertEqual((pa["text"], pa["uptime_pct"]), ("PA:25%", 25.0))
+        self.assertNotIn("counts", pa)
+
+    def test_a_group_each_rule_nobody_had_reads_zero(self):
+        t = _tracker("Slayer = 93109 on group each expected small\n")
+        [slayer] = t.snapshot(0, 60000, units=FOUR, group={"1", "2", "3"})
+        self.assertEqual((slayer["text"], slayer["players"], slayer["counts"], slayer["shown"], slayer["seen"]),
+                         ("Slayer:0% of group", 3, [], True, False))
 
 
 class TestTheTimeTheGroupHitTheBoss(unittest.TestCase):
