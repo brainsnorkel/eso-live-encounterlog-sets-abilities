@@ -281,7 +281,7 @@ class RepositoryWorkflowTests(unittest.TestCase):
         paths = facts.build_paths()
         for expected in ('scripts/release_guard.py', 'scripts/build_site.py',
                          'scripts/changelog_check.py', 'scripts/build_release_facts.py',
-                         'scripts/check_signatures.ps1',
+                         'scripts/check_signatures.ps1', 'scripts/check_version_details.ps1',
                          '.github', 'AGENTS.md', 'requirements.txt'):
             self.assertIn(expected, paths)
 

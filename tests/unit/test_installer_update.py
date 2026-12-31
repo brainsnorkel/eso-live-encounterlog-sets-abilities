@@ -271,7 +271,7 @@ class TestTheInstallersScript(unittest.TestCase):
         minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
         # A Setup that does not end ends the check, so it is stopped once
         longest = (6 * update.INSTALL_SECONDS + 2 * update.SELF_CHECK_SECONDS
-                   + update.UNINSTALL_SECONDS + 2 * update.STOP_SECONDS)
+                   + update.SIGNATURE_SECONDS + update.UNINSTALL_SECONDS + 2 * update.STOP_SECONDS)
         self.assertLess(longest, minutes * 60)
 
 
@@ -616,7 +616,7 @@ class TestTheCheck(CheckCase):
 
 
 class TestWhatItRuns(unittest.TestCase):
-    """The three programs the check starts, each with a wait of its own."""
+    """The programs the check starts, each with a wait of its own."""
 
     def _run(self, call, returncode=0):
         done = subprocess.CompletedProcess([], returncode, stdout="out", stderr="err")
@@ -704,16 +704,44 @@ class TestWhatItRuns(unittest.TestCase):
             self.assertIn("/VERYSILENT", command)
             self.assertEqual(run.call_args.kwargs["timeout"], update.UNINSTALL_SECONDS)
 
+    def test_the_uninstaller_is_judged_as_a_releases_other_files_are(self):
+        file = Path("work") / "app" / "unins000.exe"
+        faults, run = self._run(lambda: update.signature_faults(file))
+        self.assertEqual(faults, [])
+        self.assertEqual(run.call_args.args[0][-3:],
+                         ["-File", str(REPO / "scripts" / "check_signatures.ps1"), str(file)])
+        self.assertTrue(update.SIGNATURES.is_file())
+        self.assertEqual(run.call_args.kwargs["timeout"], update.SIGNATURE_SECONDS)
+        faults, _run = self._run(lambda: update.signature_faults(file), returncode=1)
+        self.assertEqual(faults, [("the unins000.exe the installs left is not signed as a release's "
+                                   "files are:\nout")])
+
+    @unittest.skipUnless(sys.platform == "win32" and shutil.which("pwsh"),
+                         "Windows with PowerShell 7")
+    def test_an_uninstaller_with_no_signature_is_caught(self):
+        """As every one was up to 0.88.0; and one that is not there."""
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "unins000.exe"
+            for there, words in ((False, "unins000.exe"), (True, "signed by '', not by")):
+                with self.subTest(there=there):
+                    if there:
+                        shutil.copyfile(REPO / "README.md", file)
+                    faults = update.signature_faults(file)
+                    self.assertEqual(len(faults), 1)
+                    self.assertIn(words, faults[0].split("\n", 1)[1])
+
 
 class TestMain(unittest.TestCase):
     """The check installs for real, under the app's own id: on a machine
     where the app is installed it would move that install, and its
     uninstall takes the app's autostart value with it."""
 
-    def _main(self, where=None, autostart=None, problems=(), late=None):
+    def _main(self, where=None, autostart=None, problems=(), late=None, args=(), unsigned=()):
         """(status, what was printed, the mocks) of a run on a machine
         with the app installed at *where* and this autostart value.
-        *late*: the check is ended by this wait running out."""
+        *late*: the check is ended by this wait running out. *args*: more
+        words on its command line. *unsigned*: what is wrong with the
+        uninstaller's signature."""
         out = io.StringIO()
         seen = {}
 
@@ -728,10 +756,12 @@ class TestMain(unittest.TestCase):
                 mock.patch.object(update, "_registry", return_value=autostart) as read, \
                 mock.patch.object(update, "check", side_effect=check) as checked, \
                 mock.patch.object(update, "uninstall") as uninstall, \
+                mock.patch.object(update, "signature_faults",
+                                  return_value=list(unsigned)) as signature, \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            status = update.main(["setup.exe", "bundle"])
+            status = update.main(["setup.exe", "bundle", *args])
         return status, out.getvalue(), {"asked": asked, "read": read, "check": checked,
-                                        "uninstall": uninstall, **seen}
+                                        "uninstall": uninstall, "signature": signature, **seen}
 
     def test_it_refuses_where_the_app_is_installed(self):
         status, said, mocks = self._main(where=r"C:\Programs\ESO Log Tail")
@@ -759,6 +789,22 @@ class TestMain(unittest.TestCase):
                 self.assertTrue(mocks["there"])
                 mocks["uninstall"].assert_called_once_with(mocks["work"] / "app")
                 self.assertFalse(mocks["work"].exists())
+
+    def test_a_releases_uninstaller_must_be_signed(self):
+        status, said, mocks = self._main(args=["--signed"])
+        self.assertEqual(status, 0, said)
+        mocks["signature"].assert_called_once_with(mocks["work"] / "app" / "unins000.exe")
+        self.assertIn("unins000.exe they leave is signed", said)
+        status, said, mocks = self._main(args=["--signed"], unsigned=["it has no signature"])
+        self.assertEqual(status, 1)
+        self.assertIn("FAILED it has no signature", said)
+        mocks["uninstall"].assert_called_once_with(mocks["work"] / "app")
+
+    def test_a_pull_requests_uninstaller_need_not_be(self):
+        status, said, mocks = self._main(unsigned=["it has no signature"])
+        self.assertEqual(status, 0, said)
+        mocks["signature"].assert_not_called()
+        self.assertNotIn("signed", said)
 
     def test_a_failure_prints_setups_own_logs_before_they_are_removed(self):
         status, said, _mocks = self._main(problems=("the update left 1 file",))

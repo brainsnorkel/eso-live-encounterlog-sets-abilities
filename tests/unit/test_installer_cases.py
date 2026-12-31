@@ -80,6 +80,18 @@ class TestTheVariant(unittest.TestCase):
                             files, strict=True):
             self.assertEqual(old.split(";", 1)[1], new.split(";", 1)[1])
 
+    def test_the_compiler_is_given_a_version_of_numbers(self):
+        """The script hands it to VersionInfoVersion, which stops the compile
+        at anything else."""
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(cases.subprocess, "run") as run:
+            setups = cases.compile_installers(Path("ISCC.exe"), Path(tmp),
+                                              dict.fromkeys(cases.VERSIONS, self.bundle))
+        self.assertEqual([call.args[0][2] for call in run.call_args_list],
+                         ["/DAppVersion=1", "/DAppVersion=2"])
+        self.assertEqual({version: path.name for version, path in setups.items()},
+                         {"v1": "setup-v1.exe", "v2": "setup-v2.exe"})
+
     def test_a_script_it_cannot_follow_is_refused(self):
         with self.assertRaises(ValueError):
             cases.variant_script(self.text.replace("Compression=lzma2\n", ""), self.bundle,

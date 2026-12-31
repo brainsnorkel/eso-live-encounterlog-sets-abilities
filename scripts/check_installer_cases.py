@@ -176,7 +176,10 @@ def compile_installers(iscc: Path, root: Path, bundles: dict[str, Path]) -> dict
         script = root / f"cases-{version}.iss"
         script.write_text(variant_script(text, bundle, root / "README.md", version),
                           encoding="utf-8")
-        subprocess.run([str(iscc), "/Q", f"/DAppVersion={version}", str(script)], check=True,
+        # A number: the script gives it to VersionInfoVersion as well, which
+        # takes nothing else
+        number = version.removeprefix("v")
+        subprocess.run([str(iscc), "/Q", f"/DAppVersion={number}", str(script)], check=True,
                        timeout=300)
         setups[version] = root / f"setup-{version}.exe"
     return setups

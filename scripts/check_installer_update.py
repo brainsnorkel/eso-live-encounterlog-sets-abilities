@@ -3,7 +3,10 @@
 an update leaves a file the new version does not ship (issue #390), or when
 an update that fails leaves anything but the older version (issue #441).
 
-usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui
+usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui [--signed]
+
+--signed is for the installer of a release: the uninstaller the installs
+leave must then be signed by the publisher, with a time stamp.
 
 Design: An update is one version or the other, and nothing of both.
 
@@ -110,6 +113,15 @@ A step that goes wrong stops the check: the comparisons after it would then
 say nothing. The leftovers are put there last, because the app's own check
 fails while an old picture reader is in its folder, as it should.
 
+With ``--signed`` it then looks at ``unins000.exe``, the uninstaller, with
+scripts/check_signatures.ps1. The other files of a release are looked at
+before anything is installed, but this one is packed inside the installer and
+only an install brings it out. Up to 0.88.0 it had no signature, under an
+installer and an app that both had one (measured 2027-01-01; how it gets one:
+SignedUninstaller in installer/esolog-gui.iss). It is the last thing looked
+at, since every install writes the uninstaller anew. The installers of pull
+requests are signed by nobody, so CI gives ``--signed`` for a release's only.
+
 The files held open are no programs or libraries, so Setup's Restart
 Manager, which closes whatever holds those, does not look at the check's own
 process. The installs are silent and with ``/NOCLOSEAPPLICATIONS`` for the
@@ -170,10 +182,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "installer" / "esolog-gui.iss"
+SIGNATURES = REPO / "scripts" / "check_signatures.ps1"
 
 # Where PyInstaller puts the program's files, beside the executable
 PROGRAM_FOLDER = "_internal"
 APP_EXE = "esolog-gui.exe"
+# What Setup leaves beside the program to take it out again
+UNINSTALLER = "unins000.exe"
 
 # In the folder before the first install: another program's, which a first
 # install has no business removing
@@ -208,10 +223,11 @@ RUN_VALUE = "ESO Log Tail"
 SELF_CHECK_VARIABLE = "ESOLOG_TAIL_SELF_CHECK"
 
 # The longest each program is waited for. Six installs, two checks of
-# the app and the uninstall must fit in the CI step's time (a test adds
-# them up)
+# the app, the look at a signature and the uninstall must fit in the CI
+# step's time (a test adds them up)
 INSTALL_SECONDS = 120
 SELF_CHECK_SECONDS = 60
+SIGNATURE_SECONDS = 60
 UNINSTALL_SECONDS = 60
 # The longest a stopped Setup is waited on, and the stop itself
 STOP_SECONDS = 30
@@ -376,11 +392,24 @@ def run_self_check(exe: Path) -> tuple[int, str]:
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
+def signature_faults(file: Path) -> list[str]:
+    """What is wrong with the signature of *file*, as a line; none when it is
+    the publisher's, good and time stamped, as scripts/check_signatures.ps1
+    asks of every file of a release."""
+    done = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-File", str(SIGNATURES),
+                           str(file)], capture_output=True, text=True, timeout=SIGNATURE_SECONDS,
+                          check=False)
+    if done.returncode == 0:
+        return []
+    return [f"the {file.name} the installs left is not signed as a release's files are:\n"
+            + (done.stdout.strip() or done.stderr.strip())]
+
+
 def uninstall(target: Path) -> None:
     """Take the install out again, if the installer got far enough to
     leave its uninstaller. The uninstall's record is gone when its process
     returns (measured: 1.2 s)."""
-    uninstaller = target / "unins000.exe"
+    uninstaller = target / UNINSTALLER
     if uninstaller.is_file():
         subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
                        check=False, timeout=UNINSTALL_SECONDS)
@@ -522,7 +551,10 @@ def _log_ends(work: Path, lines: int = 40) -> str:
 
 
 def main(argv=None) -> int:
-    args = sys.argv[1:] if argv is None else argv
+    args = list(sys.argv[1:] if argv is None else argv)
+    signed = "--signed" in args
+    if signed:
+        args.remove("--signed")
     if len(args) != 2:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
@@ -542,6 +574,8 @@ def main(argv=None) -> int:
     try:
         try:
             problems = check(setup, bundle, work)
+            if signed and not problems:
+                problems = signature_faults(work / "app" / UNINSTALLER)
         except subprocess.TimeoutExpired as late:
             problems = [f"{Path(late.cmd[0]).name} did not end within {late.timeout:.0f} seconds"]
         if problems:
@@ -556,7 +590,7 @@ def main(argv=None) -> int:
     print(f"ok     an update leaves the {len(_files(bundle / PROGRAM_FOLDER)):,} files of the "
           f"bundle's {PROGRAM_FOLDER} folder and no other, keeps a file beside the program, "
           "and an update that fails leaves the older version, whole; the app passes its own "
-          "check after both")
+          "check after both" + (f"; the {UNINSTALLER} they leave is signed" if signed else ""))
     return 0
 
 
