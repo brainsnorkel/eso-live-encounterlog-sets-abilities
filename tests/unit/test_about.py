@@ -334,7 +334,7 @@ class TestDialog(_AboutCase):
             widget = self.app.focusWidget()
             seen.add(widget)
             QTest.keyClick(widget, Qt.Key_Tab)
-        for control in (dialog.update_line, dialog.check_button, dialog.update_button,
+        for control in (dialog.home_link, dialog.update_line, dialog.check_button, dialog.update_button,
                         dialog.notes_link, dialog.links, dialog.changes_button,
                         dialog.copy_button, dialog.close_button, dialog.tabs.tabBar()):
             self.assertIn(control, seen)
@@ -358,6 +358,23 @@ class TestDialog(_AboutCase):
         QTest.keyClick(dialog.links, Qt.Key_Return)
         self.assertEqual(opened[4:], [LICENSE_URL])
         self.assertTrue(dialog.isVisible())
+
+    def test_the_short_address_is_under_the_name(self):
+        """Read as it is typed, and opened from the keyboard; the README and
+        the home page give the same one."""
+        from gui.about import HOME_PAGE as address
+        dialog = self._dialog()
+        opened = []
+        dialog.home_link.setOpenExternalLinks(False)
+        dialog.home_link.linkActivated.connect(opened.append)
+        dialog.home_link.setFocus(Qt.TabFocusReason)
+        self.assertEqual(dialog.home_link.selectedText(), address)
+        QTest.keyClick(dialog.home_link, Qt.Key_Return)
+        self.assertEqual(opened, [f'https://{address}/'])
+        self.assertTrue(dialog.isVisible())
+        self.assertIn(f'[{address}](https://{address}/)', README.read_text(encoding='utf-8'))
+        self.assertIn(f'<a href="https://{address}/">{address}</a>',
+                      HOME_PAGE.read_text(encoding='utf-8'))
 
     def test_the_focus_comes_back_to_check(self):
         dialog = self._dialog()

@@ -381,6 +381,28 @@ class TestHideNames(EventsTestCase):
         self.assertEqual(self._cells(page, 0)[3], "@▒▒▒▒▒▒")
         self.assertEqual(page.selected().what, "Taunt")  # the row kept
 
+    def test_a_name_searched_leaves_its_row_selected_as_names_are_hidden(self):
+        """The search is emptied (issue #636), and before the page is drawn
+        again: it would find no row by the name, and lose the one selected.
+        From the page itself and from another tab."""
+        win = self._window(_fight())
+        page = win.events_view
+        events = win.fight_tabs.indexOf(page)
+        for tab in (events, 0):
+            with self.subTest(win.fight_tabs.tabText(tab)):
+                win.hide_names_action.setChecked(False)
+                win.fight_tabs.setCurrentWidget(page)
+                win.search_field.setText("second")
+                self._select(page, 1)
+                row = page.selected()
+                everything = len(page.shown_rows())
+                win.fight_tabs.setCurrentIndex(tab)
+                self.assertEqual(page.isVisible(), tab == events)
+                win.hide_names_action.setChecked(True)
+                win.fight_tabs.setCurrentWidget(page)
+                self.assertGreater(len(page.shown_rows()), everything)  # all of them again
+                self.assertEqual((page.selected().what, page.selected().t), (row.what, row.t))
+
 
 class TestKeepingThePlace(EventsTestCase):
 
