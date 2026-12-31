@@ -45,10 +45,17 @@ partners alone, and those of the six more that the client's texts match to
 an icon by what they do. No text matches the last icon
 (vision_utility_morasgift). A pick a later patch adds is told by its icon,
 whose name begins with verse_ or vision_, and gets its logged name and no
-text. Going by the icon alone would be wrong, since a pick's own effects carry it too
-(an Apocryphal Emissary's Minor Protection, a Regenerating Bastion's
-shield): 8 such ids were listed in the same logs, always beside their pick.
-So one icon is one pick, the table's before any other.
+text. Going by the icon alone would be wrong, since a pick's effects carry
+it too (an Apocryphal Emissary's Minor Protection, a Regenerating Bastion's
+shield), on the other player as well: the area an Energetic Expiration
+leaves was on a partner who had not picked it. So an id the table lacks is a
+pick only when its icon is not in the table either, and one icon is one pick.
+
+Through the engine the same runs give 2,840 fights in the Archive. The
+logging player's entry is exactly the picks held in all 2,754 of a run read
+from its beginning and outside the side rooms, the counts too; it is empty in
+the 29 in a side room; and 54 of the 57 of the one log that begins inside a
+run have picks. Every pick of either player was in the table.
 
 The texts are the client's descriptions (en.lang, table 132143172 by ability
 id, read from the installed game on 2026-12-31), shortened. All of them
@@ -328,6 +335,9 @@ AVATAR_EFFECTS = {
     "212061": "202134",
 }
 
+# The table's icons: an id it lacks that has one is a pick's effect
+KNOWN_ICONS = frozenset(stem for stem, _name, _text in PICKS.values())
+
 # The side rooms' maps, by the start of the last part of the texture
 # MAP_CHANGED names, in lower case
 SIDE_ROOM_MAP = "u40_tomehold_secret"
@@ -365,7 +375,7 @@ def listed(effect_ids: Iterable[str], levels: Iterable[str],
         known = PICKS.get(AVATAR_EFFECTS.get(ability_id, ability_id))
         if known is None:
             stem = icon_of(ability_id) or ""
-            if stem.startswith(("verse_", "vision_")):
+            if stem.startswith(("verse_", "vision_")) and stem not in KNOWN_ICONS:
                 others.append((stem, name_of(ability_id) or ability_id, _count(levels, place)))
             continue
         stem, name, text = known

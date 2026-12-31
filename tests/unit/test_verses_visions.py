@@ -25,11 +25,13 @@ ICONS = {
     "61744": "ability_buff_minor_berserk",
     "200707": "verse_defense_regeneratingbastion",  # Regenerating Bastion's own shield
     "221103": "vision_defense_apocryphalharbinger",  # the Emissary's Minor Protection
+    "200340": "verse_utility_intensifystamina",  # Energetic Expiration's, on either player
     "300001": "vision_offense_somethingnew",
     "300002": "vision_offense_somethingnew",
     "300003": "verse_utility_anothernew",
 }
 NAMES = {"61744": "Minor Berserk", "200707": "Bastion", "221103": "Minor Protection",
+         "200340": "Unstoppable Brute",
          "300001": "Something New", "300002": "Something's Effect", "300003": "Another New"}
 
 
@@ -104,6 +106,11 @@ class TestWhatALineLists(unittest.TestCase):
         self.assertEqual(_listed(["200707", "194030", "220775", "221103"]),
                          [("verse", "Regenerating Bastion", 1),
                           ("vision", "Apocryphal Emissary", 1)])
+
+    def test_an_effect_of_the_other_players_pick_is_no_pick(self):
+        # An area one player's Verse leaves is on the other as well, whose
+        # line has the effect and no pick with its icon
+        self.assertEqual(_listed(["200340", "200904"]), [("vision", "Focused Efforts", 1)])
 
     def test_a_pick_the_table_lacks_goes_by_its_icon_and_logged_name(self):
         found = listed(["61744", "300003", "300001", "300002"], ["1", "1", "2", "1"],

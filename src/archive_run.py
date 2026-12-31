@@ -13,7 +13,7 @@ does not list. Measured on the maintainer's logs, 34 runs on game versions
     ENDLESS_DUNGEON_INIT,1,<the run's start>,F       3, all on 12.1
 
 and ENDLESS_DUNGEON_BUFF_ADDED and _REMOVED for the logging player's Verses
-and Visions. These are the lines of the app's split logs, where the runs
+and Visions (verses_visions). These are the lines of the app's split logs, where the runs
 are. The splits of versions before 12.1 hold no INIT line, and the game's
 own logs do (see below). No line gives the arc, the cycle or the stage: they are
 counted. A run is three stages a cycle, the third its cycle boss, and five
@@ -103,7 +103,7 @@ ended the first one's. A BEGIN far from its run's start would be a run
 named again with stages done. None was read; it gets no count.
 
 Still to come from the same lines (issue #454): the run's score and length,
-its wipes, and the Verses and Visions picked.
+and its wipes.
 """
 
 from bisect import bisect_right

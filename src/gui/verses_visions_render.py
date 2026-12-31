@@ -9,8 +9,8 @@ A line for each player, the logging player's first, as the fight began:
     @mate   Vision: Powerful Domain
 
 The name is left out where the logging player's is the only line, as in a
-solo run. A player with no Verse has no word about one: a partner's Ice
-Avatar or Werewolf Behemoth is not in the log, so "none" could be wrong.
+solo run. A player with no Verse has no word about one: the log can lack a
+partner's Ice Avatar or Werewolf Behemoth, so "none" could be wrong.
 
 How many are named. In the 36 runs measured (2026-12-31) the logging player
 held 5 Visions in the median fight, 13 at the 90th percentile and 25 at the
