@@ -10,7 +10,8 @@ smallest size, so OK and Recent changes were off the bottom of a 1366 x 768
 screen and of a 1080p one at 125%; at 150% text it was 1,855 tall. No link
 in it could be reached from the keyboard. It is now a dialog that opens at
 520 x 340 with three tabs, so that a credit or a table more lengthens a page
-that scrolls and not the window:
+that scrolls and not the window. Above them, under the name, is the project's
+short address, HOME_PAGE, written out so that it can be read to someone:
 
 - **About**: the update line, the links for help, and ZeniMax's notice.
 - **Credits**: the project's sponsor, then CREDITS, a line each. The README's
@@ -56,6 +57,11 @@ from player_icon_book import AUTHORS as LIBCUSTOMICONS_AUTHORS
 from player_icon_book import URL as LIBCUSTOMICONS_URL
 from update_check import CHANNEL_CHOICES, format_release_date
 
+# The project's short address. It redirects to the home page (site/), wherever
+# that is served, and every path under it to the same path there. Pictures of
+# builds carry it (gui.page_picture), and one that is posted cannot be
+# corrected, so the domain has to be kept
+HOME_PAGE = "esologtail.com"
 REPO_URL = "https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities"
 GUIDE_URL = f"{REPO_URL}/blob/main/docs/user-guide.md"
 ISSUES_URL = f"{REPO_URL}/issues"
@@ -277,7 +283,14 @@ class AboutDialog(QDialog):
         self.title.setWordWrap(True)
         # To copy with the mouse; the keyboard has Copy details
         self.title.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        head.addWidget(self.title, 1)
+        # A label of its own, whose link Tab reaches
+        self.home_link = LinkLabel(f"<a href='https://{HOME_PAGE}/'>{HOME_PAGE}</a>")
+        name = QVBoxLayout()
+        name.setSpacing(0)
+        name.addWidget(self.title)
+        name.addWidget(self.home_link)
+        name.addStretch(1)
+        head.addLayout(name, 1)
         layout.addLayout(head)
 
         self.tabs = QTabWidget()

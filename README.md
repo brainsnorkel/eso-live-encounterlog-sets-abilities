@@ -2,6 +2,8 @@
 
 Live fight summaries from Elder Scrolls Online encounter logs, in a desktop app for Windows, with an experimental Linux build. ESO Log Tail watches your `Encounter.log` and, the moment combat ends, shows who was in the group, how each player was built, and how they performed.
 
+Share it as **[esologtail.com](https://esologtail.com/)**, the short address of the project's home page.
+
 ![The fight replay of a Nahviintaas kill in Sunspire: the mosaic floor of the boss's platform seen at an angle, with a numbered mark for each player and a hexagon for the boss, four of the players with their trails in colour, beside the table of everyone's health; the scrub bar and Play below](docs/screencaps/replay-isometric.png)
 
 *Replay a fight in the boss's own room, drawn from the game's 3D models: here Nahviintaas in Sunspire, in the isometric view. Most trial bosses have their room.*
