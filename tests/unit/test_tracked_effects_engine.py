@@ -214,6 +214,97 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
         self.assertEqual([(i["seen"], i["expected"]) for i in fight.tracked],
                          [(False, True), (False, False), (True, False)])
 
+    def test_a_buffs_share_of_the_group_leaves_strangers_and_companions_out(self):
+        """Issue #652: two grouped players and one of the zone who fights
+        beside them. The buff is on player 2 and the stranger for half the
+        fight: one of two had it, which is a quarter of the group's time."""
+        stranger = ('2000,UNIT_ADDED,3,PLAYER,F,3,0,F,6,1,"Passer By","@passer",1003,50,2547,0,PLAYER_ALLY,F')
+        analyzer = _run([stranger] + FIGHT_START + _builds(10001, 3) + [
+            _effect(10000, 'GAINED', COURAGE, _player(1), _player(2)),
+            _effect(10000, 'GAINED', COURAGE, _player(1), _player(3)),
+            _effect(10000, 'GAINED', COURAGE, _player(1), _unit(90, 45478)),
+            _hit(12000, 3, 1000, 900000),
+            _effect(20000, 'FADED', COURAGE, _player(1), _player(2)),
+            _effect(20000, 'FADED', COURAGE, _player(1), _player(3)),
+        ] + FIGHT_END, "Share = 109966 on group each\nAny = 109966 on group\n")
+        items = _items(analyzer.fight_history.fights[0])
+        self.assertEqual((items["Share"]["players"], items["Share"]["counts"]), (2, [[0, 10000, 1]]))
+        self.assertEqual(items["Share"]["text"], "Share:25% of group")
+        self.assertEqual(items["Any"]["text"], "Any:50%")
+
+    def _share_with_a_return(self, *names):
+        """Two of a group with the buff all fight, the second of whom leaves
+        at 15 s and is back at 16 s: *names* are their name, handle and
+        character id before and after."""
+        added = ('{},UNIT_ADDED,{},PLAYER,F,7,0,F,6,1,"{}","{}",{},50,2547,0,PLAYER_ALLY,T')
+        before, after = names
+        analyzer = _run([
+            '9000,UNIT_REMOVED,2', added.format(9001, 3, *before)] + FIGHT_START[:1] + _builds(10001, 1, 3) + [
+            _effect(10002, 'GAINED', COURAGE, _player(1), _player(1)),
+            _effect(10002, 'GAINED', COURAGE, _player(1), _player(3)),
+            _hit(12000, 3, 1000, 900000),
+            _effect(15000, 'FADED', COURAGE, _player(1), _player(3)),
+            '15000,UNIT_REMOVED,3', added.format(16000, 4, *after)] + _builds(16001, 4) + [
+            _effect(16002, 'GAINED', COURAGE, _player(1), _player(4)),
+            _hit(17000, 4, 1000, 900000),
+        ] + FIGHT_END, "Share = 109966 on group each expected small\n")
+        return _items(analyzer.fight_history.fights[0])["Share"]
+
+    def test_a_member_back_on_another_character_is_one_of_the_group(self):
+        """Issue #652: the new character is a second record of the engine's
+        and the same person, so a group of two stays two. So is an unnamed
+        member who comes back, whom the log gives no character id."""
+        for names in ((("One", "@same", 1003), ("Two", "@same", 1004)),
+                      (("", "", 0), ("", "", 0))):
+            with self.subTest(names=names):
+                share = self._share_with_a_return(*names)
+                self.assertEqual((share["players"], share["reached"]), (2, 2))
+                self.assertEqual([count for _start, _end, count in share["counts"]], [2, 1, 2])
+                self.assertEqual(share["text"], "Share:97% of group")
+
+    def test_a_member_who_leaves_the_group_in_the_fight_was_of_it(self):
+        """Issue #652: the log says so with a UNIT_CHANGED, and the fight
+        ends without them. It was their fight, buff and all: they are in the
+        fight's group as they are in its rows, and not in the next one's. So
+        is one the log shows joining in it."""
+        def changed(ts, flag):
+            return (f'{ts},UNIT_CHANGED,2,6,1,"Templar Friend","@templar",1002,50,2547,0,PLAYER_ALLY,{flag}')
+        half = [_effect(10000, 'GAINED', COURAGE, _player(1), _player(2)),
+                _effect(20000, 'FADED', COURAGE, _player(1), _player(2))]
+        next_fight = ['40000,BEGIN_COMBAT'] + _builds(40001, 1, 2) + [
+            _effect(40002, 'GAINED', COURAGE, _player(1), _player(2)),
+            _hit(41000, 2, 1000, 900000), _hit(59000, 1, 1000, 900000), '60000,END_COMBAT']
+        rules = "Share = 109966 on group each\n"
+        fights = _run(FIGHT_START + half + [changed(21000, "F")] + FIGHT_END + next_fight,
+                      rules).fight_history.fights
+        texts = {_items(fight)["Share"]["text"] for fight in fights}
+        self.assertEqual(texts, {"Share:25% of group", "Share:0%"})
+        first = next(fight for fight in fights if _items(fight)["Share"]["seen"])
+        self.assertEqual([p["group"] for p in first.player_names], [True, True])
+        [fight] = _run([changed(9000, "F")] + FIGHT_START + half + [changed(21000, "T")] + FIGHT_END,
+                       rules).fight_history.fights
+        self.assertEqual(_items(fight)["Share"]["text"], "Share:25% of group")
+
+    def test_strangers_do_not_make_a_share_of_the_group_expected(self):
+        """Issue #652: a player with no group beside five strangers who have
+        the buff. The share is of that player alone, so it is not a large
+        group's row that nobody had."""
+        ids = range(3, 8)
+        strangers = [f'2800,UNIT_ADDED,{n},PLAYER,F,{n},0,F,6,1,"Passer {n}","@passer{n}",{1000 + n},50,2547,0,'
+                     'PLAYER_ALLY,F' for n in ids]
+        rules = "Share = 109966 on group each expected large\nAny = 109966 on group expected large\n"
+        lines = (['2700,UNIT_REMOVED,2'] + strangers + FIGHT_START[:1] + _builds(10001, 1, *ids)
+                 + [_effect(10002, 'GAINED', COURAGE, _player(n), _player(n)) for n in ids]
+                 + [_hit(12000, n, 1000, 900000) for n in ids] + FIGHT_END)
+        items = _items(_run(lines, rules).fight_history.fights[0])
+        self.assertEqual((items["Any"]["expected"], items["Any"]["text"]), (True, "Any:100%"))
+        self.assertEqual((items["Share"]["seen"], items["Share"]["expected"], items["Share"]["shown"]),
+                         (False, False, False))
+        # One of the five in the group makes no large group either
+        lines[1] = lines[1].replace("PLAYER_ALLY,F", "PLAYER_ALLY,T")
+        share = _items(_run(lines, rules).fight_history.fights[0])["Share"]
+        self.assertEqual((share["expected"], share["players"], share["text"]), (False, 2, "Share:50% of group"))
+
     def test_no_rules_means_nothing_tracked(self):
         analyzer = _run(FIGHT_START + [
             _effect(12000, 'GAINED', OB_A, _player(1), _unit(70)),
