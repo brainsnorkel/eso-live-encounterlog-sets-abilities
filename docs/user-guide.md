@@ -411,7 +411,7 @@ A player's name, in either view, opens their build as the game logged it when th
 - **At its top** are the player's handle and character name, and the fight: the boss, the zone, how the fight ended, how long it was and when it began.
 - **Beside each bar** are the names of its skills, in the bar's order. The small print at the end says what the number under a skill is and, when a skill has one, what the ring round it means.
 - **Possible build issues** are in the picture as they are on the page, so look at the first lines before you post somebody else's build.
-- **At its foot** are the app's name and the address of its home page.
+- **At its foot** are the app's name and the address of its home page, `esologtail.com`.
 
 The picture is light or dark as the app is, and has the same size whatever your text size. The button says **Copied** for two seconds. **Could not copy** most often means that another program was using the clipboard: press it again, and hover it for the reason. With [Hide names](#hiding-other-players-names) on, the picture hides the names the page hides.
 
@@ -667,7 +667,7 @@ Lokkestiiz: 7 pulls in 7 instances, 2 kills, best of the others 9.3%, 27 deaths
 Yolnahkriin: 2 pulls in 2 instances, 2 kills, 1 death
 ```
 
-**About…** shows the version, [whether a newer one exists](#automatic-updates), and links to this guide, to the issue tracker for reporting a problem, to the project page and to the license. Its **Credits** tab names the project's sponsor and the projects the app builds on, and **Game data** lists the game version the app's data was built for and the date of each table. **Copy details** puts the version, the update channel, the system and the game data version on the clipboard for a bug report; it copies no names and no folders.
+**About…** shows the version, the address of the app's home page, [esologtail.com](https://esologtail.com/), [whether a newer one exists](#automatic-updates), and links to this guide, to the issue tracker for reporting a problem, to the project page and to the license. Its **Credits** tab names the project's sponsor and the projects the app builds on, and **Game data** lists the game version the app's data was built for and the date of each table. **Copy details** puts the version, the update channel, the system and the game data version on the clipboard for a bug report; it copies no names and no folders.
 
 Its **Recent changes…** button lists what the newest 20 releases changed, newest first, with the version you have marked. It reads the changelog that came with the app, so it works offline and ends at your version; what a newer release brings is behind the ⓘ beside the [Update button](#automatic-updates). The list opens on a line for each change; tick **Show details** to read each in full. An issue number opens that issue on GitHub, and the link under the list opens the full changelog there, for releases older than those shown.
 
