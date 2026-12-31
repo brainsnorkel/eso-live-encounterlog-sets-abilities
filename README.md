@@ -8,7 +8,7 @@ Live fight summaries from Elder Scrolls Online encounter logs, in a desktop app 
 
 ![Main window: fight history on the left; on the right the buff timeline strip, a fight header, and one row per player with ability-bar icons and gear sets](docs/screencaps/main-window.png)
 
-The **[home page](https://xop.co/eso-live-encounterlog-sets-abilities/)** is the short version of this README, with the downloads. The **[user guide](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md)** walks through every screen and setting. The **[design notes](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/design.md)** explain what the log carries and how buffs, taunts, pets, roles, skill lines, icons and set names are worked out. **[Which ESO PvE group buffs and debuffs add the most DPS?](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/)** is a working paper from the project's own measurements: 406 encounter logs, hit against hit, and the order to bring buffs and debuffs in.
+The **[home page](https://xop.co/eso-live-encounterlog-sets-abilities/)** is the short version of this README, with the downloads. The **[user guide](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md)** walks through every screen and setting. The **[design notes](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/design.md)** explain what the log carries and how buffs, taunts, pets, roles, skill lines, icons and set names are worked out. **[Which ESO PvE group buffs and debuffs add the most DPS?](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/)** is a working paper from the project's own measurements: 406 encounter logs, hit against hit, and the order to bring buffs and debuffs in. The **[guide to credited DPS](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/credited-dps.md)** explains the figure on the app's Credited DPS tab, which credits tanks and healers with the damage their sets and skills add to the others' hits, using that paper's values and the game's own: how one hit is shared out, step by step, how to read the list, and what the figure cannot tell you.
 
 ## Features
 
@@ -56,7 +56,7 @@ tar -xzf esolog-tail-linux-x86_64-<version>.tar.gz
 ./esolog-tail-<version>/esolog-gui
 ```
 
-It needs a 64-bit x86 desktop (X11 or Wayland) with glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, or later. Nothing is installed; delete the folder to remove it. What differs from Windows:
+It needs a 64-bit x86 desktop (X11 or Wayland) with glibc 2.35 or newer: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36, or later. Nothing is installed, and the system libraries a run [from source](#option-4-from-source) needs are included; delete the folder to remove it. What differs from Windows:
 
 - **Finding the log**: the app looks in ESO's Steam (Proton) prefix, including Flatpak Steam, and in the default `~/.wine` prefix. For anything else, set the path under Settings → Encounter log.
 - **Updates**: the toolbar's **Get <version>** button opens the release page for you to download the new tarball.
@@ -64,6 +64,14 @@ It needs a 64-bit x86 desktop (X11 or Wayland) with glibc 2.35 or newer: Ubuntu 
 - Settings and `crash.log` live in `~/.config/esolog-tail/`.
 
 ### Option 4: From source
+
+On Ubuntu, Debian and Linux Mint, first install the system libraries that Qt (the app's window toolkit) needs and `pip` cannot install:
+
+```bash
+sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
+```
+
+Then, on any system:
 
 ```bash
 git clone https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities.git
@@ -91,6 +99,7 @@ Then start ESO Log Tail, before or during play. The time of the last entry in th
 - **DPS differs from Combat Metrics or ESO Logs**: a player's figure counts the same hits over the same dps time as Combat Metrics. In a boss fight the first figure is boss DPS, and the group's DPS uses the group's own span rather than yours. Credited DPS is a figure of the app's own and is in neither. See [when something looks wrong](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md#when-something-looks-wrong).
 - **The app closed unexpectedly**: unhandled errors are written to `%LOCALAPPDATA%\esolog-tail\crash.log` (`~/.config/esolog-tail/crash.log` on Linux); please attach it to a [bug report](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/issues). Anyone can read a report, so take players' names and your own folders out of the file first.
 - **Linux: the app does not start**: run `./esolog-gui` from a terminal to see Qt's message, and include it in a bug report with your distribution and whether the desktop is X11 or Wayland.
+- **Linux, from source: "xcb-cursor0 or libxcb-cursor0 is needed"**: install the system libraries listed under [From source](#option-4-from-source). Qt names `libxcb-cursor0` even when it is another library that is missing. The "available platform plugins" it lists came with Qt, so there is none to add. If the app still does not start, `QT_DEBUG_PLUGINS=1 python src/esolog_gui.py 2>&1 | grep -i cannot` names the missing library.
 
 More in the user guide under [When something looks wrong](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md#when-something-looks-wrong).
 

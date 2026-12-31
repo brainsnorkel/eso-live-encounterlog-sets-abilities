@@ -19,7 +19,7 @@ import json
 import re
 from pathlib import Path
 from collections import Counter, defaultdict, deque
-from typing import Dict, List, Optional, Tuple, Set
+from typing import Callable, Dict, List, Optional, Tuple, Set
 from gear_set_database import gear_set_db
 from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
 from engine_events import ListenerMixin
@@ -243,6 +243,11 @@ class ESOLogEntry:
         except (ValueError, IndexError, StopIteration):
             return None
 
+
+# What the log has in place of a name, a handle or an id it does not give
+_NOT_GIVEN = (None, '""', '', '0')
+
+
 class PlayerInfo:
     """Stores information about a player character."""
 
@@ -324,6 +329,11 @@ class PlayerInfo:
         # "A member the log has not let go of"). Asked anew at each
         # BEGIN_COMBAT (start_fight_roster)
         self.was_there: bool = False
+        # Whether the game had them grouped with the logging player at any
+        # moment of the fight. One who leaves the group in it (UNIT_CHANGED)
+        # was of the fight's group all the same: 83 times in the 449 split
+        # logs (December 2026). Asked anew with was_there
+        self.grouped_in_fight: bool = False
 
         # Champion Points
         self.champion_points: int = 0
@@ -409,8 +419,7 @@ class PlayerInfo:
 
     def is_anonymous(self) -> bool:
         """Whether the log gives this player neither a handle nor a name."""
-        return (self.handle in (None, '""', '', '0')
-                and self.name in (None, '""', '', '0'))
+        return self.handle in _NOT_GIVEN and self.name in _NOT_GIVEN
 
     def get_display_name(self) -> str:
         """Get the display name for this player: the handle, else the
@@ -859,6 +868,29 @@ class CombatEncounter:
         player = self.player_of(unit_id)
         return player.unit_id if player is not None else unit_id
 
+    def person_ids(self) -> Callable[[str], str]:
+        """A function that gives one id for each person, whichever of their
+        units it is asked of; a unit that is no player's is given back. A
+        record is a character (presence.py, rule 3), so one who comes back
+        on another character has two, and so has an unnamed player who comes
+        back. The handle tells them, and for an unnamed player the game's
+        id for the logging session, as with the letters (anon_names)."""
+        def key(player: PlayerInfo) -> tuple:
+            if player.handle not in _NOT_GIVEN:
+                return ("handle", player.handle)
+            if player.session_id not in _NOT_GIVEN:
+                return ("session", player.session_id)
+            return ("record", player.unit_id)
+
+        first: dict[tuple, str] = {}
+        for player in self.players.values():
+            first.setdefault(key(player), player.unit_id)
+
+        def person(unit_id: str) -> str:
+            player = self.player_of(unit_id)
+            return first.get(key(player), player.unit_id) if player is not None else unit_id
+        return person
+
     def player_by_character(self, character_id: str) -> PlayerInfo | None:
         """The record of the character *character_id* in this zone."""
         if not character_id or character_id == "0":
@@ -914,12 +946,14 @@ class CombatEncounter:
         kept for the players on the list alone, and moves with a record to
         its new key (pull_outcome.TimeDead.keep and rekey, issue #267), so
         the fight's line tells it the dead it carries (begin) before this.
-        Who is at the fight is asked anew (PlayerInfo.was_there): a combat
+        Who is at the fight, and of its group, is asked anew
+        (PlayerInfo.was_there and grouped_in_fight): a combat
         that never ended leaves its encounter, with whom its lines
         described, in hand."""
         self.described = False
         for player in self.players.values():
             player.was_there = False
+            player.grouped_in_fight = player.grouped
         for key, player in list(self.players.items()):
             if player.left_at is not None:
                 del self.players[key]
@@ -1952,6 +1986,7 @@ class ESOLogAnalyzer(ListenerMixin):
                             added_player.champion_points = champion_points
                         added_player.is_local = len(entry.fields) > 2 and entry.fields[2] == "T"
                         added_player.grouped = len(entry.fields) > 15 and entry.fields[15] == "T"
+                        added_player.grouped_in_fight |= added_player.grouped
                         if character_id and character_id != "0":
                             added_player.character_id = character_id
                         # Who they are for the logging session, and an
@@ -2067,6 +2102,7 @@ class ESOLogAnalyzer(ListenerMixin):
                                                     champion_points=int(cp))
                 if len(entry.fields) > 10:
                     player.grouped = entry.fields[10] == "T"
+                    player.grouped_in_fight |= player.grouped
                 # An anonymous player who joins the group has a letter from
                 # here on (anon_names)
                 self._letter_anon(player)
@@ -5304,11 +5340,12 @@ class ESOLogAnalyzer(ListenerMixin):
         elif enc.highest_health_hostile and enc.highest_health_hostile.name:
             entry.boss_name = enc.highest_health_hostile.name
 
-        # Who was at the fight: the rows, and every count of the group below.
+        # Who was at the fight: the rows, and the buff timeline's group.
         # The group is the logging player's: the grouped players and the
-        # local one, not every player the zone added
+        # local one, not every player the zone added; one who left the group
+        # in the fight is in it
         there = self._players_there(enc)
-        group_there = [player for player in there if player.grouped or player.is_local]
+        group_there = [player for player in there if player.grouped_in_fight or player.is_local]
         # Every player unit, rows or not (a player with no PLAYER_INFO gets
         # no row below but still appears in the timeline, the recaps and
         # the casters): the roster the Hide names mask reads. 'group': one
@@ -5351,9 +5388,12 @@ class ESOLogAnalyzer(ListenerMixin):
         # The logging player's group in this fight, for the build issue
         # that asks whether a player is a tank: the grouped players and the
         # local one who were there for part of it, not every player the
-        # zone added (a city, a world boss, a member replaced before the pull)
+        # zone added (a city, a world boss, a member replaced before the pull).
+        # As it stood at the fight's end, which is how the findings about the
+        # group read its buffs too (_group_fight): one who left the group in
+        # the fight is in group_there and not in this
         group_members = sum(
-            1 for member in group_there
+            1 for member in group_there if member.grouped or member.is_local
             if (enc.end_time if member.left_at is None else min(enc.end_time, member.left_at))
             > max(enc.start_time, member.joined_at or enc.start_time))
 
@@ -5705,7 +5745,8 @@ class ESOLogAnalyzer(ListenerMixin):
         entry.boss_hit_window = (self._last_fight_entry.boss_hit_window if again else
                                  boss_hit_window(units, hits, enc.start_time, enc.end_time))
         entry.tracked = (self.effect_tracker.snapshot(
-            enc.start_time, enc.end_time, self._resolve_timeline_name, units, hits)
+            enc.start_time, enc.end_time, self._resolve_timeline_name, units, hits,
+            group={player.unit_id for player in group_there}, player_of=enc.person_ids())
             if self.effect_tracker else [])
         # The copied line: the items shown, seen or expected (issue #13)
         entry.buff_summary = " ".join(item["text"] for item in entry.tracked
