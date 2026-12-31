@@ -91,6 +91,7 @@ from gui.settings_dialog import SettingsDialog
 from gui.timeline_strip import SummaryPopup, TimelineStrip, fight_ms, given_by_caster, players_in_fight
 from gui.update_poller import UpdatePoller
 from gui.update_popup import UpdateNotesPopup
+from gui.verses_visions_render import picks_tooltips
 from log_open import is_zip, log_members, log_size
 from pen_crit import armour_row, crit_row
 from pull_outcome import runs
@@ -2250,6 +2251,7 @@ class MainWindow(QMainWindow):
         tooltips.update(mastery_tooltips(entry))
         tooltips.update(pen_crit_tooltips(entry, pen_crit_options))
         tooltips.update(misfortunes_tooltips(entry))
+        tooltips.update(picks_tooltips(entry))
         # The names of the role and class icons (gui.role_icons, issue #556;
         # gui.class_icons, issue #509)
         tooltips.update(role_icons.tooltips())

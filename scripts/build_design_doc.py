@@ -205,6 +205,10 @@ TOPICS = [
     ("An Infinite Archive run: the arc, cycle and stage of each fight", [
         "src/archive_run.py",
     ]),
+    ("An Infinite Archive fight: each player's Verses and Visions", [
+        "src/verses_visions.py",
+        "src/gui/verses_visions_render.py",
+    ]),
     ("Instance art: a trial's or an arena's painting on its header and its tab", [
         "src/gui/instance_art.py",
         "scripts/extract_instance_art.py",

@@ -83,6 +83,8 @@ The game's own `/encounterlog format` lists none of the six ENDLESS_DUNGEON line
 - `ENDLESS_DUNGEON_BEGIN` is written as the run starts: its `startTimeMS` is within 2.1 s of the line's own time, BEGIN_LOG's Unix time and the line's milliseconds, on each of the splits' 34 lines.
 - No ZONE_CHANGED and no BEGIN_LOG falls between a run's first line and its last stage end in any of the 34.
 - `ENDLESS_DUNGEON_BUFF_ADDED` and `_REMOVED` carry the logging player's own Verses and Visions, by ability id, and nobody else's. A Verse is removed as the next stage ends; a Vision taken again is added again.
+- `PLAYER_INFO` has everybody's: the first list holds the ids of the Verses and Visions each player has as combat starts, and the second how often each was picked. On 36 runs (2,805 fights, December 2026) the logging player's lines never list one that the lines above do not say is held, with the same count every time. Two things are missing from them: the four transformations (Ice Avatar 202134, Werewolf Behemoth 191802, Undead Avatar 220189, Iron Atronach 196018), of which the last two show by the effect of the form (220811, 196020), and everything in a side room (`src/verses_visions.py` has the counts).
+- Whether an id is a Verse or a Vision is in its icon's name in `ABILITY_INFO`, `verse_...` or `vision_...`. The effects a pick causes carry the same icon.
 - The Threads, the run's lives, are in no line.
 
 ## Taunts, as live logs record them
