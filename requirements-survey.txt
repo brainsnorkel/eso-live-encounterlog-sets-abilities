@@ -1,0 +1,3 @@
+# What scripts/survey_lake.py needs. Only the machine that holds the logs
+# needs it: the app does not ship it and CI does not install it
+duckdb==2.0.1
