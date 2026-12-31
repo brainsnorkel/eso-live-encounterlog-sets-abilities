@@ -661,7 +661,8 @@ def main():
     dialog._look_again.stop()
     dialog.addons_status.setText(SHOWN_ADDON)
     # One picture per page, the dialog at its natural size (its tallest
-    # page's, 579 px at 100%, under the 800 px virtual screen's cap)
+    # page's, 734 px at 100%, more than the 800 px virtual screen allows:
+    # docs/development.md says how to give it a larger one)
     from gui.settings_dialog import PAGES
     for index, name in enumerate(PAGES):
         dialog.tabs.setCurrentIndex(index)
