@@ -50,6 +50,13 @@ def _item(fight, **figures):
             'mobs': 0, 'mobs_reached': 0, 'intervals': [], **figures}
 
 
+def _share(fight, **figures):
+    """A buff on two of four players for half of the fight."""
+    half = fight['duration_s'] * 500
+    return _item(fight, **{'kind': 'each', 'uptime_pct': 25.0, 'players': 4, 'reached': 2,
+                           'counts': [[0, half, 2]], **figures})
+
+
 def _recap(fight, **figures):
     return {'unit_id': '1', 'name': 'x', 'time_ms': 10, **figures}
 
@@ -102,6 +109,11 @@ BROKEN = {
         _add('tracked', lambda fight: _item(fight, intervals=[_span(fight, end_ms=_longer(fight))]))],
     "an uptime is the share of the fight its spells cover": [
         _add('tracked', lambda fight: _item(fight, kind='uptime', uptime_pct=99.0, intervals=[_span(fight)]))],
+    "a share of the group is what its steps come to": [
+        _add('tracked', lambda fight, wrong=wrong: _share(fight, **wrong))
+        for wrong in ({'uptime_pct': 25.2}, {'reached': 1}, {'players': 1}, {'counts': [[0, 0, 2]]},
+                      {'counts': [[0, 500, 1], [400, 900, 1]], 'uptime_pct': 0.0})]
+        + [_add('tracked', lambda fight: _share(fight, counts=[[0, _longer(fight), 2]], uptime_pct=50.0))],
     "the boss windows are in order, apart and in the fight": [
         _set(['boss_hit_window'], [[0, 500], [400, 900]]),
         lambda fight: fight.update(boss_hit_window=[[0, _longer(fight)]])],
@@ -161,6 +173,12 @@ def test_a_rule_breaks_on_a_fight_made_wrong(fights, name, number):
     fight = copy.deepcopy(next(fight for fight in fights if any(row['damage']['total'] for row in fight['players'])))
     BROKEN[name][number](fight)
     assert name in rules.check(fight)
+
+
+def test_a_right_share_of_the_group_keeps_every_rule(fights):
+    fight = copy.deepcopy(fights[0])
+    fight['tracked'].append(_share(fight))
+    assert rules.check(fight) == {}
 
 
 def test_the_report_counts_fights_and_logs(fights):

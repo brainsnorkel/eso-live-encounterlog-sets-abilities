@@ -2,9 +2,15 @@
 
 Live fight summaries from Elder Scrolls Online encounter logs, in a desktop app for Windows, with an experimental Linux build. ESO Log Tail watches your `Encounter.log` and, the moment combat ends, shows who was in the group, how each player was built, and how they performed.
 
+Share it as **[esologtail.com](https://esologtail.com/)**, the short address of the project's home page.
+
+![The fight replay of a Nahviintaas kill in Sunspire: the mosaic floor of the boss's platform seen at an angle, with a numbered mark for each player and a hexagon for the boss, four of the players with their trails in colour, beside the table of everyone's health; the scrub bar and Play below](docs/screencaps/replay-isometric.png)
+
+*Replay a fight in the boss's own room, drawn from the game's 3D models: here Nahviintaas in Sunspire, in the isometric view. Most trial bosses have their room.*
+
 ![Main window: fight history on the left; on the right the buff timeline strip, a fight header, and one row per player with ability-bar icons and gear sets](docs/screencaps/main-window.png)
 
-The **[home page](https://xop.co/eso-live-encounterlog-sets-abilities/)** is the short version of this README, with the downloads. The **[user guide](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md)** walks through every screen and setting. The **[design notes](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/design.md)** explain what the log carries and how buffs, taunts, pets, roles, skill lines, icons and set names are worked out. **[Which ESO PvE group buffs and debuffs add the most DPS?](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/)** is a working paper from the project's own measurements: 406 encounter logs, hit against hit, and the order to bring buffs and debuffs in.
+The **[home page](https://xop.co/eso-live-encounterlog-sets-abilities/)** is the short version of this README, with the downloads. The **[user guide](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md)** walks through every screen and setting. The **[design notes](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/design.md)** explain what the log carries and how buffs, taunts, pets, roles, skill lines, icons and set names are worked out. **[Which ESO PvE group buffs and debuffs add the most DPS?](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/)** is a working paper from the project's own measurements: 406 encounter logs, hit against hit, and the order to bring buffs and debuffs in. The **[guide to credited DPS](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/credited-dps.md)** explains the figure on the app's Credited DPS tab, which credits tanks and healers with the damage their sets and skills add to the others' hits, using that paper's values and the game's own: how one hit is shared out, step by step, how to read the list, and what the figure cannot tell you.
 
 ## Features
 
@@ -22,9 +28,9 @@ The **[home page](https://xop.co/eso-live-encounterlog-sets-abilities/)** is the
 - **Taunts**: how long each boss had a taunt on it, and the abilities each player taunted with ringed on their bars.
 - **ESO-Hub links**: hover an ability icon for its name, click it for the skill's ESO-Hub page; set names open their set pages, and their hover lists the set's bonus lines at the pieces the player wore. Nothing is sent to ESO-Hub until you click.
 - **The fight's events in order** on an Events tab: deaths, the bosses' casts and health, big hits, taunt swaps and phases, one row each, filtered by kind, by the search or to the seconds around a moment, with Ctrl+G to mark a row's moment on the DPS graph. **Who** narrows it to one player's actions: every cast they began, with its bar slot, a light attack just before it, its target, how long it lasted and the gap since the skill before, between the events that touched them.
-- **Where everyone stood**: a positions window draws a fight from above at any moment, opened from a death, with each player's health and the bosses and adds, held still or played back at 1x to 5x.
+- **Where everyone stood**: the fight replay draws a fight at any moment, held still or played back at 1x to 5x, with each player's health and the bosses and adds. Most trial bosses have a picture of their room under the marks, made from the game's 3D models, seen from above or, in the isometric view, at an angle. **Replay fight** in a fight's header opens it, and so does each death. See [Positions](docs/user-guide.md#positions).
 - **Every death of a fight** on a tab beside it: who died when, to what and from whom, how long they stayed down, the killers with the bosses' share, and the companions' deaths.
-- **Each instance on a tab of its own**: the trial, arena or dungeon run a fight belongs to, on one page: its result and score banner, each boss's pulls with the kill's time and boss dps, what ended the pulls, the trash, and everyone's pulls, deaths, time dead and build issues. Click a pull for that fight or a name for that player, copy the instance for Discord, or find its split log to upload to a log site; a click on an instance's lines in the fight list opens it. A trial or an arena carries a strip of the game's own art on its header in the list and across the top of its page.
+- **Each instance on a tab of its own**: the trial, arena or dungeon run a fight belongs to, on one page: its result and score banner, each boss's pulls with the kill's time and boss dps, what ended the pulls, the trash, and everyone's pulls, deaths, time dead and build issues. Click a pull for that fight or a name for that player, copy the instance for Discord, or find its split log to upload to a log site (the log holds every name the game wrote, also of players outside your group); a click on an instance's lines in the fight list opens it. A trial or an arena carries a strip of the game's own art on its header in the list and across the top of its page.
 - **Search within a fight** (Ctrl+F), including ability icons by name, on the tab on screen; **copy any fight** as text for Discord, or the whole session as a recap of the night, each handle written as `` `@name` `` so the paste pings nobody (or as plain text), and a player's whole build as one picture; **review any log file** without interrupting live monitoring.
 - **Accessible**: works from the keyboard, text size from 80% to 200% (Ctrl+= and Ctrl+-), contrast checked in both themes, an optional colour-blind DPS graph, screen reader text for the pages and the painted strip and graph, and Reduce motion, which keeps the taunt rings and the players' icons still. See [Accessibility](docs/user-guide.md#accessibility).
 - **Hide names** (Ctrl+H) for screenshots and sharing: every player but you is pixelated in the fight pane and the windows, and reads as `@▒▒▒▒▒▒` in hover text and the copied fight. The pictures here are taken that way.
@@ -52,7 +58,7 @@ tar -xzf esolog-tail-linux-x86_64-<version>.tar.gz
 ./esolog-tail-<version>/esolog-gui
 ```
 
-It needs a 64-bit x86 desktop (X11 or Wayland) with glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, or later. Nothing is installed; delete the folder to remove it. What differs from Windows:
+It needs a 64-bit x86 desktop (X11 or Wayland) with glibc 2.35 or newer: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36, or later. Nothing is installed, and the system libraries a run [from source](#option-4-from-source) needs are included; delete the folder to remove it. What differs from Windows:
 
 - **Finding the log**: the app looks in ESO's Steam (Proton) prefix, including Flatpak Steam, and in the default `~/.wine` prefix. For anything else, set the path under Settings → Encounter log.
 - **Updates**: the toolbar's **Get <version>** button opens the release page for you to download the new tarball.
@@ -60,6 +66,14 @@ It needs a 64-bit x86 desktop (X11 or Wayland) with glibc 2.35 or newer: Ubuntu 
 - Settings and `crash.log` live in `~/.config/esolog-tail/`.
 
 ### Option 4: From source
+
+On Ubuntu, Debian and Linux Mint, first install the system libraries that Qt (the app's window toolkit) needs and `pip` cannot install:
+
+```bash
+sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
+```
+
+Then, on any system:
 
 ```bash
 git clone https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities.git
@@ -77,16 +91,17 @@ ESO writes `Encounter.log` only while encounter logging is on, and it is off by 
   - **[Easy Stalking - Encounterlog](https://www.esoui.com/downloads/info2332-EasyStalking-Encounterlog.html)** (ESOUI or Minion), if you want logging only in the content you choose. It turns logging on and off for you by content type, shows an on-screen indicator while logging, and adds the `/ezlog` chat command.
 - **By hand**: type `/encounterlog` in chat, or enable it under Settings → Combat → Combat Logging, before each run.
 
-Then start ESO Log Tail, before or during play. The status bar's **Last entry** turns green while the log is being written. The [user guide](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md#first-run) takes it from there.
+Then start ESO Log Tail, before or during play. The time of the last entry in the status bar is green while the log is being written. The [user guide](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md#first-run) takes it from there.
 
 ## Troubleshooting
 
 - **SmartScreen warning on the installer**: SmartScreen also warns about a signed program that few people have downloaded yet. For a version after 0.76.0, check that the publisher it names is *FlatMap IT Pty Ltd*, then choose *More info → Run anyway*. Earlier versions are not signed and show "unknown publisher".
-- **No fights appear**: make sure encounter logging is on in-game (**Last entry** turns green while the log is written). A fight appears once combat ends. Meanwhile the pane says what the app is doing and when the log was last archived, and **Recent activity** on it lists your newest archives and split logs, each a click from a review.
+- **No fights appear**: make sure encounter logging is on in-game (the time of the last entry in the status bar is green while the log is written). A fight appears once combat ends. Meanwhile the pane says what the app is doing and when the log was last archived, and **Recent activity** on it lists your newest archives and split logs, each a click from a review.
 - **"Waiting for Encounter.log"**: logging has never been enabled, or your log lives somewhere unusual: point Settings → Encounter log at it. If the pane says the log was archived, verified and deleted, that is the app's own archiving at this start, as set in Settings.
 - **DPS differs from Combat Metrics or ESO Logs**: a player's figure counts the same hits over the same dps time as Combat Metrics. In a boss fight the first figure is boss DPS, and the group's DPS uses the group's own span rather than yours. Credited DPS is a figure of the app's own and is in neither. See [when something looks wrong](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md#when-something-looks-wrong).
 - **The app closed unexpectedly**: unhandled errors are written to `%LOCALAPPDATA%\esolog-tail\crash.log` (`~/.config/esolog-tail/crash.log` on Linux); please attach it to a [bug report](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/issues). Anyone can read a report, so take players' names and your own folders out of the file first.
 - **Linux: the app does not start**: run `./esolog-gui` from a terminal to see Qt's message, and include it in a bug report with your distribution and whether the desktop is X11 or Wayland.
+- **Linux, from source: "xcb-cursor0 or libxcb-cursor0 is needed"**: install the system libraries listed under [From source](#option-4-from-source). Qt names `libxcb-cursor0` even when it is another library that is missing. The "available platform plugins" it lists came with Qt, so there is none to add. If the app still does not start, `QT_DEBUG_PLUGINS=1 python src/esolog_gui.py 2>&1 | grep -i cannot` names the missing library.
 
 More in the user guide under [When something looks wrong](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md#when-something-looks-wrong).
 

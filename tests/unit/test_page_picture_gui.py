@@ -418,6 +418,7 @@ class TestThePicture(BuildGuiTestCase):
         margin, when the file is missing, as in a checkout of the source."""
         from PySide6.QtGui import QPalette
 
+        from gui import about
         from gui.fight_render import _theme
         from gui.page_picture import APP_NAME, HOME_PAGE, STRIP_PX
         striped = _flat(48, "#00ff00")
@@ -449,7 +450,9 @@ class TestThePicture(BuildGuiTestCase):
             self.assertGreater(bottom - top, 1.2 * (low - high))
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertTrue(readme.startswith(f"# {APP_NAME}\n"))
-        self.assertIn(f"https://{HOME_PAGE}/)", readme)
+        # The one About shows, which its test holds to the README's; the README
+        # has the long address too, so it cannot tell the two apart
+        self.assertEqual(HOME_PAGE, about.HOME_PAGE)
 
     def test_no_memory_for_it(self):
         with mock.patch("gui.page_picture.SCALE", 100_000), mock.patch("gui.page_picture.QPainter") as painter:

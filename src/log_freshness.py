@@ -41,7 +41,8 @@ def _whole(text: str) -> Optional[int]:
         return None
 
 
-def _status_at(log_path: Path, size_bytes: int, seconds: float) -> Optional[LogStatus]:
+def _status_at(log_path: Path, size_bytes: int, seconds: float,
+               ended: bool) -> Optional[LogStatus]:
     """The exact status for a last entry at *seconds* (Unix), None when a
     damaged line makes that no date."""
     try:
@@ -49,10 +50,10 @@ def _status_at(log_path: Path, size_bytes: int, seconds: float) -> Optional[LogS
     except (OverflowError, OSError, ValueError):
         return None
     return LogStatus(log_path=log_path, size_bytes=size_bytes,
-                     latest_entry_time=latest, source='exact')
+                     latest_entry_time=latest, source='exact', ended=ended)
 
 
-def _by_file_time(log_path: Path) -> LogStatus:
+def _by_file_time(log_path: Path, ended: bool) -> LogStatus:
     """The approximate status: the file's own time."""
     try:
         stat = log_path.stat()
@@ -60,12 +61,18 @@ def _by_file_time(log_path: Path) -> LogStatus:
         return LogStatus(log_path=log_path, source='none')
     return LogStatus(log_path=log_path, size_bytes=stat.st_size,
                      latest_entry_time=datetime.fromtimestamp(stat.st_mtime),
-                     source='approximate')
+                     source='approximate', ended=ended)
 
 
 def parse_relative_ms(line: str) -> Optional[int]:
     """Extract the leading relative-millisecond offset from a log line."""
     return _whole(line.split(',', 1)[0].strip())
+
+
+def is_end_log(line: str) -> bool:
+    """Whether *line* is END_LOG, the last one a logging session writes."""
+    parts = line.split(',', 2)
+    return len(parts) > 1 and parts[1].strip() == 'END_LOG'
 
 
 def parse_begin_log_epoch_ms(line: str) -> Optional[int]:
@@ -167,6 +174,7 @@ def derive_log_freshness(log_path: Path,
             last_line = _last_complete_line(chunk, at_file_start=(tail_start == 0))
             if last_line is None:
                 return approximate
+            approximate.ended = ended = is_end_log(last_line)
             offset_ms = parse_relative_ms(last_line)
             if offset_ms is None:
                 return approximate
@@ -183,22 +191,25 @@ def derive_log_freshness(log_path: Path,
         seconds = epoch_ms / 1000.0 + offset_ms / 1000.0
     except OverflowError:
         return approximate
-    return _status_at(log_path, size, seconds) or approximate
+    return _status_at(log_path, size, seconds, ended) or approximate
 
 
 def status_from_tracking(log_path: Path, size_bytes: int,
                          begin_log_epoch_s: Optional[int],
-                         last_offset_ms: Optional[int]) -> LogStatus:
+                         last_offset_ms: Optional[int],
+                         ended: bool = False) -> LogStatus:
     """Build a LogStatus from values already tracked while tailing.
 
-    begin_log_epoch_s is the analyzer's log_start_unix_timestamp (seconds).
+    begin_log_epoch_s is the analyzer's log_start_unix_timestamp (seconds);
+    ended: the newest line is END_LOG.
     """
     if begin_log_epoch_s is None or last_offset_ms is None:
         return derive_log_freshness(log_path)
     try:
         seconds = begin_log_epoch_s + last_offset_ms / 1000.0
     except OverflowError:
-        return _by_file_time(Path(log_path))
+        return _by_file_time(Path(log_path), ended)
     # The file's own time, not derive_log_freshness: it would look back
     # through the log at every poll to find the same impossible date
-    return _status_at(Path(log_path), size_bytes, seconds) or _by_file_time(Path(log_path))
+    return (_status_at(Path(log_path), size_bytes, seconds, ended)
+            or _by_file_time(Path(log_path), ended))

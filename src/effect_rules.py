@@ -21,15 +21,18 @@ the fight the effect was on at least one unit in scope, the question "was
 it up?"; ``stacks`` is the mean stack count while it was up, with the peak,
 for effects that stack (Crux, Touch of Z'en, Arms of Relequen); ``each``
 measures the effect on every unit of the scope separately, over the time
-that unit was alive in the fight, and shows the mean of those shares, the
-question "was each boss taunted?". ``each`` is the taunt's measure since
+that unit was alive in the fight (a player: the whole fight), and shows the
+mean of those shares, the question "was each boss taunted?". ``each`` is the
+taunt's measure since
 issue #9: a fight with two bosses averages them, and a boss killed before
 the fight ends is measured to its death. The difference is not academic:
 in 95 boss fights of twelve 2026 logs, the taunt's union to the fight's
 end differed from its per-boss mean in 39, reading lower by up to 83
 points where a boss died early and the fight ran on against its adds.
 In a fight with a boss, a ``boss`` rule takes all three over the time the
-group was hitting it ("The time that counts on a boss", below).
+group was hitting it ("The time that counts on a boss", below). On the
+group, ``each`` says how much of the group had the effect ("How much of the
+group had it", below).
 
 The uptime line's six group buffs (Major Courage, Major Force, Major
 Slayer, Powerful Assault, Lucent Echoes, Pearlescent Ward) and the taunt
@@ -281,6 +284,32 @@ was seen, like the debuffs (tracking version 4 takes the words off a
 saved line again, see upgrade_rules_text). The tracker alone, without the
 engine's units, knows no group size and shows every item.
 
+How much of the group had it (issue #652): "was it up?" is a poor question
+of a buff that reaches six players at a time, as Powerful Assault and the
+sets that give Major Slayer do. In 57 trial boss fights of 30 s or more, from
+seven logs of November and December 2026, Powerful Assault was up on somebody
+for 79% of the fight in the middle case and on 41% of the group on average,
+Major Slayer for 54% and on 31%; in one fight Powerful Assault was up 69% of
+the time and on 17% of the group. Exactly six had it for 35% and 49% of the
+time it was up. So these two default rules are ``each``, and an ``each`` rule
+on the group keeps, beside its figure, how many had the buff moment by moment
+(_counts), which the strip draws by height. The figure is the average of
+that as a share of the group, so the row and its label cannot disagree, and
+its text ends in OF_GROUP: 41% of a group is not up 41% of the time.
+- The group is the one the strip hatches a row against (issue #499): the
+  players at the fight who are grouped with the logging player, and that
+  player. Not a companion, nor a stranger who fights beside them. A member
+  who comes back on another unit id is one player still, on another
+  character too. Their number is also the group size that says whether the
+  row is ``expected``: a player alone among five strangers is no large
+  group. A member who leaves the group in the fight was of it, buff and all.
+- Everyone counts for the whole fight: the dead, who have lost the buff, and
+  the tanks and healers too. It is the share of the group and not of its
+  damage, for which there is the Credited DPS tab (credit).
+- A player alone has an uptime and no share.
+- The other group rules keep asking whether the buff was up on anyone (issue
+  #425 is about them).
+
 Elemental Catalyst (issue #53): the set's three weaknesses (Flame 142610,
 Frost 142652, Shock 142653; critical damage taken up 5% each, as pen_crit
 values them) are one default rule on the boss, shown when someone applied
@@ -524,6 +553,9 @@ _INTERVAL_KEYS = frozenset(Interval.__slots__)
 
 SCOPES =("self", "group", "pets", "boss", "enemies")
 KINDS = ("uptime", "stacks", "each", "dots")
+# After the percentage of an ``each`` rule on the group, which is of its
+# players and not of the fight (issue #652)
+OF_GROUP = " of group"
 # Group sizes a rule can be expected in (issue #13): one player, two to
 # four, five or more; ``all`` is the three
 SIZES = ("solo", "small", "large")
@@ -550,8 +582,8 @@ PLAYER_KINDS = frozenset({"self", "group"})
 UPTIME_LINE_RULES = """\
 Major Courage    = 109966 on group expected large
 Major Force      = 61747 on group expected large
-Major Slayer     = 93109 on group expected large
-Powerful Assault = 61771 on group
+Major Slayer     = 93109 on group each expected large
+Powerful Assault = 61771 on group each
 Lucent Echoes    = 220015 on group expected large
 Pearlescent Ward = 172621 on group expected large
 Taunt            = 38254 on boss each expected small large
@@ -585,6 +617,10 @@ ADDED_IN_6 = (MAJOR_BREACH_RULE, CATALYST_RULE)
 # #421), and the one source's id the default rule had before tracking version 7
 MAJOR_BRITTLE_ID = "145977"
 MAJOR_BRITTLE_ID_BEFORE_7 = "263825"
+
+# The two default rules that measure how much of the group had the buff since
+# tracking version 9 (issue #652), by name with the default's id
+SHARE_OF_GROUP = {"major slayer": "93109", "powerful assault": "61771"}
 BOSS_DEBUFFS_COMMENT = "# Boss debuffs; in a fight without a boss they measure the pack instead"
 
 # The rules a fresh install starts with, in the order of their rows on the
@@ -600,11 +636,11 @@ DEFAULT_RULES = (
     "# A line that starts with $ is a HyperTools tracker export, pasted as is.\n"
     "# Each line is a row of the buff timeline, in this order. Delete what you do not want (Examples has them)\n"
     "Major Courage    = 109966 on group expected large\n"
-    "Major Slayer     = 93109 on group expected large\n"
+    "Major Slayer     = 93109 on group each expected large\n"
     "Lucent Echoes    = 220015 on group expected large\n"
     "Major Force      = 61747 on group expected large\n"
     + MAJOR_BERSERK_RULE + "\n"
-    "Powerful Assault = 61771 on group\n"
+    "Powerful Assault = 61771 on group each\n"
     "Pearlescent Ward = 172621 on group expected large\n"
     + BOSS_DEBUFFS_COMMENT + "\n"
     "Taunt         = 38254 on boss each expected small large\n"
@@ -665,8 +701,8 @@ EXAMPLE_RULES = [
      "Share of the fight Major Courage was on anyone in the group",
      "Major Courage = 109966 on group expected large"),
     ("Major Slayer on the group",
-     "Share of the fight Major Slayer was on anyone in the group",
-     "Major Slayer = 93109 on group expected large"),
+     "How much of the group had Major Slayer, moment by moment and on average over the fight",
+     "Major Slayer = 93109 on group each expected large"),
     ("Lucent Echoes on the group",
      "Uptime of the Lucent Echoes set's buff on anyone in the group",
      "Lucent Echoes = 220015 on group expected large"),
@@ -677,8 +713,9 @@ EXAMPLE_RULES = [
      "Share of the fight Major Berserk was on anyone in the group, werewolf form's own included",
      " ".join(MAJOR_BERSERK_RULE.split())),
     ("Powerful Assault on the group",
-     "Uptime of the Powerful Assault set's buff on anyone in the group",
-     "Powerful Assault = 61771 on group"),
+     ("How much of the group had the Powerful Assault set's buff, moment by moment and on average "
+      "over the fight"),
+     "Powerful Assault = 61771 on group each"),
     ("Pearlescent Ward on the group",
      "Uptime of the Pearlescent Ward set's buff on anyone in the group",
      "Pearlescent Ward = 172621 on group expected large"),
@@ -750,7 +787,7 @@ EXAMPLE_RULES = [
      "Uptime on any group member, a Bull Netch's included",
      "Major Protection = 61722 on group"),
     ("Major Courage on each player",
-     "Mean over the group of each player's own Major Courage uptime",
+     "How much of the group had Major Courage, moment by moment and on average over the fight",
      "Courage each = 109966 on group each"),
 ]
 
@@ -897,6 +934,9 @@ def upgrade_rules_text(text: str, version: int) -> str:
     rules version 6's lines are added by (_with_a_rule_for_every_row), once
     the examples' old Major Berserk on yourself, as shipped, has been named
     My Major Berserk as today's example is (_old_berserk_example_renamed).
+    Before version 9 (issue #652): a line of SHARE_OF_GROUP, on the default's
+    id and the group and with no measure named, is given ``each``
+    (_by_share_of_group), a commented-out one included.
     The line's own spelling, ids and spacing are kept; any other line is
     left exactly as written, so the upgrade is safe to repeat."""
     out = []
@@ -922,6 +962,8 @@ def upgrade_rules_text(text: str, version: int) -> str:
         out = _with_defaults_added_in_6(out)
     if version < 8:
         out = _with_a_rule_for_every_row([_old_berserk_example_renamed(raw) for raw in out])
+    if version < 9:
+        out = [_by_share_of_group(raw) for raw in out]
     return "\n".join(out) + ("\n" if (text or "").endswith("\n") else "")
 
 
@@ -955,6 +997,26 @@ def _major_brittle_by_its_own_id(raw: str) -> str:
     return re.sub(rf"\b{MAJOR_BRITTLE_ID_BEFORE_7}\b", MAJOR_BRITTLE_ID, raw)
 
 
+def _names_a_measure(line: str) -> bool:
+    """Whether the rule *line* says its measure, ``uptime`` too, which is
+    what one without a word for it has."""
+    return bool(set(line.split("=", 1)[1].replace(",", " ").lower().split()) & set(KINDS))
+
+
+def _by_share_of_group(raw: str) -> str:
+    """A rules text's line *raw*, switched off with a # or not, measuring
+    ``each`` where it is one of SHARE_OF_GROUP on the default's id and the
+    group, whatever it is expected in. One that names a measure, ``uptime``
+    too, has the one its owner chose."""
+    line = raw.strip().lstrip("#").strip()
+    rule, _error = _parse_line(line)
+    if (rule is None or rule.scope != "group" or rule.ids != {SHARE_OF_GROUP.get(rule.name.lower())}
+            or _names_a_measure(line)):
+        return raw
+    with_each, found = re.subn(r"(=.*?\bgroup\b)", r"\1 each", raw, count=1, flags=re.IGNORECASE)
+    return with_each if found else raw.rstrip() + " each"
+
+
 def _names_given(lines: List[str]) -> Optional[set]:
     """The names the rules of *lines* have, lower-cased, or None when no line
     is a rule. A rule the user switched off, or wrote in a way that does not
@@ -983,7 +1045,8 @@ def _with_defaults_added_in_6(lines: List[str]) -> List[str]:
 
 def _with_a_rule_for_every_row(lines: List[str]) -> List[str]:
     """*lines* brought to version 8 (upgrade_rules_text): DEFAULT_RULES for a
-    text nobody edited, and otherwise the two rules it may lack, Major
+    text nobody edited (a measure named on a line of SHARE_OF_GROUP is an
+    edit, for version 9 goes by it), and otherwise the two rules it may lack, Major
     Berserk's after the last rule on the group and Major Vulnerability's
     after Major Breach's, or at the end."""
     have = _names_given(lines)
@@ -993,6 +1056,8 @@ def _with_a_rule_for_every_row(lines: List[str]) -> List[str]:
     catalyst = _parse_line(CATALYST_RULE)[0]
     if (catalyst in rules and [rule for rule in rules if rule != catalyst]
             == [_parse_line(line)[0] for line in DEFAULTS_BEFORE_8]
+            and not any(rule.name.lower() in SHARE_OF_GROUP and _names_a_measure(raw)
+                        for raw in lines for rule in parse_rules(raw)[0])
             and all(raw.strip() in COMMENTS_BEFORE_8 for raw in lines if raw.strip().startswith("#"))):
         return DEFAULT_RULES.splitlines()
     out = list(lines)
@@ -1633,7 +1698,9 @@ class EffectTracker:
     def snapshot(self, fight_start_ms: int, fight_end_ms: int,
                  name_of: Optional[Callable[[str], str]] = None,
                  units: Optional[Dict[str, tuple]] = None,
-                 hits: Optional[Dict[str, Dict[int, int]]] = None) -> List[dict]:
+                 hits: Optional[Dict[str, Dict[int, int]]] = None,
+                 group: Optional[Iterable[str]] = None,
+                 player_of: Optional[Callable[[str], str]] = None) -> List[dict]:
         """One entry per rule for the fight window: name, scope, kind, what
         it was measured on ('units': the scope, or 'mobs' for a hostile
         rule in a fight without a boss), the uptime percentage, the mean
@@ -1659,6 +1726,16 @@ class EffectTracker:
         fight. An item without that key was measured over the fight: any
         other rule, and any in a fight in which no boss was hit. 'seen' and
         the intervals are the whole fight's either way.
+
+        *group* is the players of *units* who are in the logging player's
+        group, and *player_of* gives the unit a player is known by for any
+        they had in the fight, on whichever character: what an ``each`` rule on the group counts
+        ("How much of the group had it", above). Its item has 'players', how
+        many they are, 'reached', how many of them ever had it, and
+        'counts', [start ms, end ms, how many had it] in order of time, the
+        time nobody did left out; that of a player alone has none of the
+        three. Without *group* all the players of *units* count. With nobody
+        of it there, the rule reads as one on anyone does.
         """
         out: List[dict] = []
         if fight_end_ms <= fight_start_ms:
@@ -1682,6 +1759,12 @@ class EffectTracker:
         counted = [(fight_start_ms + s, fight_start_ms + e)
                    for s, e in boss_hit_window(units or {}, hits, fight_start_ms, fight_end_ms)]
         counted_ms = sum(e - s for s, e in counted)
+        members = (None if units is None else
+                   {uid for uid, info in units.items() if info[0] in PLAYER_KINDS})
+        if members is not None and group is not None:
+            members &= set(group)
+        if members is not None and player_of is not None:
+            members = {player_of(uid) for uid in members}
         for index, rule in enumerate(self.rules):
             spans = windows[index]
             measured = rule.scope
@@ -1694,11 +1777,23 @@ class EffectTracker:
                 measured = "mobs"
             if rule.kind == "dots":
                 spans = self._dot_counts(rule, spans, fight_end_ms)
+            each = rule.kind == "each"
+            of_group = each and rule.scope == "group"
+            if of_group and members is not None and not members:
+                # No group to have a share of: up on anyone
+                each = of_group = False
+            if of_group:
+                if player_of is not None:
+                    spans = [(*span[:3], player_of(span[3]), *span[4:]) for span in spans]
+                there = {span[3] for span in spans} if members is None else members
+                spans = [span for span in spans if span[3] in there]
+                counts = _counts(spans)
             up_ms, mean_stacks, peak = _measure(spans)
             alive = (self._unit_windows(rule.scope, measured, spans, units, fight_start_ms, fight_end_ms)
-                     if rule.kind == "each" else {})
-            uptime_pct = (_mean_share(spans, {uid: [window] for uid, window in alive.items()})
-                          if rule.kind == "each" else 100.0 * up_ms / duration)
+                     if each and not of_group else {})
+            uptime_pct = (_share_of_group(counts, len(there), duration) if of_group
+                          else _mean_share(spans, {uid: [window] for uid, window in alive.items()})
+                          if each else 100.0 * up_ms / duration)
             fight_pct = None
             if measured == "boss" and counted:
                 fight_pct = uptime_pct
@@ -1709,7 +1804,7 @@ class EffectTracker:
             if rule.kind in ("stacks", "dots"):
                 text = f"{rule.name}:{mean_stacks:.1f}/{peak}" if up_ms else f"{rule.name}:0"
             else:
-                text = f"{rule.name}:{uptime_pct:.0f}%"
+                text = f"{rule.name}:{uptime_pct:.0f}%" + (OF_GROUP if of_group and len(there) > 1 else "")
             reached = len({span[3] for span in spans}) if measured == "mobs" else 0
             mobs = len(pack) if measured == "mobs" else 0
             if reached:
@@ -1720,7 +1815,10 @@ class EffectTracker:
             # was on a unit in scope, or when the rule is expected in this
             # fight's group size; an unknown size shows everything
             seen = bool(spans)
-            expected = size is not None and size in rule.expected
+            # (a share's is its own number: a stranger beside the group makes
+            # no large group of it)
+            sized = group_size_class(len(there)) if of_group and size is not None else size
+            expected = sized is not None and sized in rule.expected
             if rule.kind in ("uptime", "each"):
                 spans = _bars(spans)
             out.append({
@@ -1737,6 +1835,9 @@ class EffectTracker:
             })
             if fight_pct is not None:
                 out[-1]["fight_pct"] = round(fight_pct, 1)
+            if of_group and len(there) > 1:
+                out[-1].update(players=len(there), reached=len({span[3] for span in spans}), counts=[
+                    [s - fight_start_ms, e - fight_start_ms, count] for s, e, count in counts])
         return out
 
     def _unit_windows(self, scope: str, measured: str, spans, units,
@@ -1828,6 +1929,37 @@ def _bars(spans) -> List[tuple]:
     return [tuple(bar) for bar in out]
 
 
+def _counts(spans) -> List[list]:
+    """How many units the effect was on, moment by moment: [start, end, how
+    many] in order of time, the time it was on none left out. One with two
+    casters' copies, or two of the rule's ids, is one, and a refresh written
+    as a FADED and a GAINED is no gap, as in _bars: 45 of 2,350 gaps in four
+    trial logs' Powerful Assault and Major Slayer were such."""
+    pairs: Dict[str, list] = {}
+    for start, end, _stacks, target, *_rest in spans:
+        pairs.setdefault(target, []).append((start, end))
+    changes: Dict[int, int] = {}
+    for own in pairs.values():
+        for start, end in _union(own, MERGE_GAP_MS):
+            changes[start] = changes.get(start, 0) + 1
+            changes[end] = changes.get(end, 0) - 1
+    out: List[list] = []
+    level = 0
+    for at in sorted(at for at, change in changes.items() if change):
+        if level:
+            out[-1][1] = at
+        level += changes[at]
+        if level:
+            out.append([at, at, level])
+    return out
+
+
+def _share_of_group(counts, players: int, duration_ms: int) -> float:
+    """The percentage of the group that had it, averaged over the fight."""
+    had_ms = sum((end - start) * count for start, end, count in counts)
+    return 100.0 * had_ms / (players * duration_ms) if players else 0.0
+
+
 def _measure(spans) -> Tuple[int, float, int]:
     """(ms the effect was up on any unit, mean stacks over that time taking
     the highest stack count among the units it was on, peak stacks)."""
@@ -1859,19 +1991,21 @@ def _measure(spans) -> Tuple[int, float, int]:
     return up_ms, (weighted / up_ms if up_ms else 0.0), peak
 
 
+def _union(pairs, gap_ms: int = 0) -> List[list]:
+    """The time the (start, end) pairs cover, as pairs apart and in order,
+    those up to *gap_ms* apart joined."""
+    out: List[list] = []
+    for start, end in sorted(pairs):
+        if out and start <= out[-1][1] + gap_ms:
+            out[-1][1] = max(out[-1][1], end)
+        else:
+            out.append([start, end])
+    return out
+
+
 def _union_ms(pairs) -> int:
     """How many ms the (start, end) pairs cover between them."""
-    total, open_from, open_to = 0, None, None
-    for start, end in sorted(pairs):
-        if open_to is None or start > open_to:
-            if open_to is not None:
-                total += open_to - open_from
-            open_from, open_to = start, end
-        else:
-            open_to = max(open_to, end)
-    if open_to is not None:
-        total += open_to - open_from
-    return total
+    return sum(end - start for start, end in _union(pairs))
 
 
 def _unit_times(spans, windows: Dict[str, list]) -> List[Tuple[int, int]]:
