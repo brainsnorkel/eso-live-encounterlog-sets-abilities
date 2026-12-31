@@ -2602,7 +2602,10 @@ Install the built Windows installer over an older version, and fail when
 an update leaves a file the new version does not ship (issue #390), or when
 an update that fails leaves anything but the older version (issue #441).
 
-usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui
+usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui [--signed]
+
+--signed is for the installer of a release: the uninstaller the installs
+leave must then be signed by the publisher, with a time stamp.
 
 Design: An update is one version or the other, and nothing of both.
 
@@ -2708,6 +2711,15 @@ into a new folder:
 A step that goes wrong stops the check: the comparisons after it would then
 say nothing. The leftovers are put there last, because the app's own check
 fails while an old picture reader is in its folder, as it should.
+
+With ``--signed`` it then looks at ``unins000.exe``, the uninstaller, with
+scripts/check_signatures.ps1. The other files of a release are looked at
+before anything is installed, but this one is packed inside the installer and
+only an install brings it out. Up to 0.88.0 it had no signature, under an
+installer and an app that both had one (measured 2027-01-01; how it gets one:
+SignedUninstaller in installer/esolog-gui.iss). It is the last thing looked
+at, since every install writes the uninstaller anew. The installers of pull
+requests are signed by nobody, so CI gives ``--signed`` for a release's only.
 
 The files held open are no programs or libraries, so Setup's Restart
 Manager, which closes whatever holds those, does not look at the check's own
@@ -3388,9 +3400,9 @@ does not have it hit by hit:
 Measured against a study that did the same hit by hit, with factors that
 follow each player's own buffs: 143 veteran boss fights of 22 split logs,
 versions 11.2 to 12.1. In the 113 trial fights the credit of a tank or
-healer who added over 1% (415 of them in all) is off by 3.4% of itself in the
-middle case and by 13.1% in one of ten; in the 93 where both also saw the
-same roles by 3.2% and 10.9%. With the table's values before issue #640 the
+healer who added over 1% (415 of them in all) is off by 3.5% of itself in the
+middle case and by 13.0% in one of ten; in the 93 where both also saw the
+same roles by 3.3% and 10.5%. With the table's values before issue #640 the
 113 were off by 4.8% and 15.9%, and mostly too high. Without rule 4's running
 times a trial version of this sum, with those values too, was off by 6.8% and
 24.7%, because the tracker shows a replaced copy as ended.
@@ -3398,14 +3410,16 @@ times a trial version of this sum, with those values too, was off by 6.8% and
 That is a check of the sum, and only in part one of the values: the study's
 factors come from the same pairs of hits as the table's.
 
-The study is no truth in two things. It counts every Crusher as 2,108, so the
+The study is no truth in three things. Its factors are from before version 0.8
+of the paper (issue #680), the table's are that version's: with the values of
+version 0.7 the middle case was 3.4%. It counts every Crusher as 2,108, so the
 13 of its 128 rows for one that is not Infused are now 0.79 of the study's in
 the middle case, and were 1.01. And it did not read the PLAYER_INFO lines, so
 it missed that an Arcanist with Inspired Scholarship on a bar has Major
 Brutality and Sorcery at all times, and gave Igneous Weapons and Molten
 Armaments credit for those hits. Without the sources of that buff the 113
-fights are off by 3.2% and 10.5%, and 23 fights of two to four players with
-the same roles by 2.5% and 7.3%; with them those are off by 3.2% and 33.5%.
+fights are off by 3.3% and 10.2%, and 23 fights of two to four players with
+the same roles by 2.5% and 7.3%; with them those are off by 3.0% and 33.4%.
 
 Speed. A fight has thousands of copies and far fewer different moments. So
 each effect's copies on a unit are swept once, in order of time, into a
@@ -3432,7 +3446,7 @@ EFFECTS. Each effect counts in one part of the game's damage formula
 - DAMAGE is a factor on the hit, measured and not read from the game: a
   buff to weapon and spell damage is worth more to a player who has less
   of it, so what a hit gains from 430 points is not in the log. The
-  factors are the group buffs study's (version 0.7, 406 logs of 2026), the
+  factors are the group buffs study's (version 0.8, 406 logs of 2026), the
   "mean factor while up" of its Appendix A: from pairs of hits by one player
   with one skill on one boss, the buff on one hit and not on the other, the
   average over every hit the buff stood on. (Minor Savagery or Prophecy is
@@ -3472,7 +3486,16 @@ too, and less what only looks like the effect:
   has them);
 - an id on its own caster alone that says the set or skill is in use, not
   that the buff is up (Lucent Echoes' 220061: its wearer does not get the
-  critical damage);
+  critical damage; Powerful Assault's 61763, Pearlescent Ward's 171900 and
+  Calculated Defense's 263873). A start line lists the last three, and read
+  as the buff they took the credit for that player's hits from whoever gave
+  them the real one (issue #680);
+- the caster's own buff where it is a larger one than the group gets:
+  Standard of Might's 32956 and Bright Harbinger's 266179. The factors are
+  the group's, from the hits of players who cast neither;
+- another effect of the same name: the short shield that Calculated Defense
+  gives its caster (264991), and an effect of the Dragonknight Standard that
+  changes no hit (32950: ×1.000 on the study's 1,643 pairs of hits);
 - ids of scribed skills whose name follows the script and not the effect:
   227069 is a "Magical Banner" in one log and a "Shocking Banner" in the
   next.
@@ -4911,7 +4934,9 @@ stay as they are, since their bars have a height each.
 
 The default order is that of the buff paper (issues #335 and #356): what an
 effect adds to a trial group's damage as kept up, the taunt above the debuffs
-as nothing works without it, and last what the paper could not measure. The
+as nothing works without it, and last what the paper could not measure. It is
+the order of the paper's version 0.7. In 0.8 Major Berserk stands above Major
+Force and Lucent Echoes, three that are too close to rank. The
 order of a saved text is the user's once they have edited it. One nobody
 edited would keep the old order for good, so version 8 replaces it
 (DEFAULTS_BEFORE_8): every default text since 0.9.0 ends as those rules after
@@ -4965,7 +4990,7 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 ### EffectTracker
 
-*[src/effect_rules.py:1370](../src/effect_rules.py#L1370)*
+*[src/effect_rules.py:1372](../src/effect_rules.py#L1372)*
 
 Open and closed spans of each rule's effect on each unit in scope,
 with the stack count, the unit's kind and the caster, in raw log
@@ -4984,7 +5009,7 @@ they belong to has been published.
 
 ### EffectTracker.snapshot
 
-*[src/effect_rules.py:1698](../src/effect_rules.py#L1698)*
+*[src/effect_rules.py:1700](../src/effect_rules.py#L1700)*
 
 One entry per rule for the fight window: name, scope, kind, what
 it was measured on ('units': the scope, or 'mobs' for a hostile
@@ -8391,7 +8416,7 @@ the fight, which the window has in its picker and its fight line
 (build_render's header); the skills' names, which on screen only a hover
 gives, and what the marks on a bar mean, which only the user guide tells
 (render_build_html's picture=True); and at its foot a strip with the app's
-icon, its name and its home page's short address, which can be typed from a
+icon, its name and its home page's address, which can be typed from a
 picture.
 
 It is a page laid out for itself, since the one on screen has the window's
@@ -9117,7 +9142,7 @@ rows below.
 
 ### EffectTracker.record
 
-*[src/effect_rules.py:1454](../src/effect_rules.py#L1454)*
+*[src/effect_rules.py:1456](../src/effect_rules.py#L1456)*
 
 An EFFECT_CHANGED line. *target_kind* is what the engine knows
 the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
@@ -14951,8 +14976,8 @@ smallest size, so OK and Recent changes were off the bottom of a 1366 x 768
 screen and of a 1080p one at 125%; at 150% text it was 1,855 tall. No link
 in it could be reached from the keyboard. It is now a dialog that opens at
 520 x 340 with three tabs, so that a credit or a table more lengthens a page
-that scrolls and not the window. Above them, under the name, is the project's
-short address, HOME_PAGE, written out so that it can be read to someone:
+that scrolls and not the window. Above them, under the name, is the home
+page's address, HOME_PAGE, written out so that it can be read to someone:
 
 - **About**: the update line, the links for help, and ZeniMax's notice.
 - **Credits**: the project's sponsor, then CREDITS, a line each. The README's

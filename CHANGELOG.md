@@ -2,6 +2,21 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.89.0] - 2027-01-01
+
+### Added
+- **A second working paper is on the project's site**: [In ESO: Which tank, healer and support builds typically help a trial group the most?](https://esologtail.com/research/trial-support-builds/) It answers with a set-up for two tanks, two healers and a support damage dealer in a veteran trial, chosen by the boss damage it adds in a model of real hits. It does not measure who survives, and no group in the logs played all of it together.
+
+### Changed
+- **The home page now lives at [esologtail.com](https://esologtail.com/)** (#676), the address **About…** and copied builds already show. The downloads and the paper on group buffs are there too. Old links, under `xop.co`, lead to the same pages
+- **The paper on group buffs is corrected** (#680): [version 0.8](https://esologtail.com/research/group-buff-values/) says that Major Brutality added 8.2% to a trial group's boss damage and 7.2% to a four-player group's, where it said 6.0% and 5.1% in the fights that had it. That makes it the second largest single effect in both, after Major Breach. The measurement had taken a player's buffs as ended when they died, although many stay on, and it had missed buffs that were up before the log began
+- **Credited DPS uses the corrected values** (#680): a hit counts as 8.9% larger from Major Brutality or Sorcery in a trial (it was 8.4%), 6.0% from Major Berserk (5.6%) and 2.8% from Standard of Might (3.5%; in a group of two to four 3.6%, it was 5.8%), which had been measured together with the larger buff that only its caster gets. The other buffs move by less than 0.3 points. Most tanks' and healers' figures change little
+- **Windows names one publisher for the app everywhere** (#688): its entry under *Installed apps* now says **FlatMap IT Pty Ltd**, the maintainer's company, the name the installer and the app are signed with, where it said "brainsnorkel". The installer's and the app's own properties name the company and the version too; the app's were empty
+
+### Fixed
+- **Credited DPS counts a buff only while it is really up** (#680): a player who wears Powerful Assault or Pearlescent Ward, or has the Calculated Defense mastery, could be read as having the buff from that alone, and then whoever really gave it to them got no credit for their hits. An effect of the Dragonknight Standard that adds no damage was counted as its Standard of Might as well
+- **The uninstaller is signed too** (#688): the installer and the app have been since 0.77.0, but the uninstaller they leave in the app's folder had no publisher, and neither had the part of the installer that runs from the temporary folder
+
 ## [0.88.0] - 2026-12-31
 
 ### Added
