@@ -1,0 +1,2 @@
+### Added
+- **A second working paper is on the project's site**: [In ESO: Which tank, healer and support builds typically help a trial group the most?](https://esologtail.com/research/trial-support-builds/) It answers with a set-up for two tanks, two healers and a support damage dealer in a veteran trial, chosen by the boss damage it adds in a model of real hits. It does not measure who survives, and no group in the logs played all of it together.
