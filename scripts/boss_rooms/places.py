@@ -7,8 +7,16 @@ through (ground.py). What is kept is a place, its moment, the map and the
 fight's number. No name, handle or unit id is, but for the bosses'. The file
 stays on the maintainer's machine all the same (build/boss-rooms/).
 
-A fight here is all between BEGIN_COMBAT and END_COMBAT, from the first hit on
-a boss to the last. It is filed under the boss that was fought the longest.
+A fight here is all between BEGIN_COMBAT and END_COMBAT, where the time from
+the first hit on a boss to the last, and the places in it, are enough
+(SHORTEST_MS, FEWEST). It is filed under the boss that was fought the longest.
+
+A room has the places from that first hit to that last one: before and after
+them the group is on its way, in other rooms as a rule. But the way is drawn as
+well where one fight goes through several rooms, and at both ends of Xoryn's no
+boss is hit (#653). So the whole combat's places are kept, with the times of the
+two hits, and a room can ask for all of them (Room.whole). In 44 logs of Lucent
+Citadel that is 2% more places, 2,276,130 of the same 361 fights.
 """
 
 import collections
@@ -20,17 +28,26 @@ import numpy as np
 import map_world
 
 ONE_IN = 4              # of the log's hits is read: 6,000 places a fight are plenty
-SHORTEST_MS = 15_000    # fights shorter than this, or with fewer places, are left out
+SHORTEST_MS = 15_000    # fights with less than this at the boss, or fewer places there, are left out
 FEWEST = 50
 
 
 class Pull(NamedTuple):
     """One fight on one map: *places* as rows of (x, z, ms) in the zone's
-    world, centimetres."""
+    world, centimetres, of the whole combat. *first* and *last*: when the boss
+    was hit first and last, in ms. A places file from before #653 has neither,
+    and its places are cut to them already."""
     log: str
     number: int
     map_id: int
     places: np.ndarray
+    first: float = -np.inf
+    last: float = np.inf
+
+    def at_the_boss(self) -> np.ndarray:
+        """The places from the first hit on a boss to the last."""
+        when = self.places[:, 2]
+        return self.places[(when >= self.first) & (when <= self.last)]
 
 
 class Reader:
@@ -40,7 +57,7 @@ class Reader:
         self.zone = self.map_id = None
         self.players, self.bosses = set(), {}
         self.number = self.events = 0
-        self.fights = []        # (zone, boss, number, {map: [(share across, share down, ms)]})
+        self.fights = []        # (zone, boss, number, {map: [(share across, share down, ms)]}, first, last)
         self._start(False)
 
     def _start(self, on: bool) -> None:
@@ -96,13 +113,13 @@ class Reader:
         """The fight is over."""
         if self.hits:
             first, last = min(a for a, _b in self.hits.values()), max(b for _a, b in self.hits.values())
-            places = [place for place in self.places if first <= place[0] <= last]
-            if last - first > SHORTEST_MS and len(places) > FEWEST:
+            at_the_boss = sum(first <= place[0] <= last for place in self.places)
+            if last - first > SHORTEST_MS and at_the_boss > FEWEST:
                 by_map = collections.defaultdict(list)
-                for at, map_id, across, down in places:
+                for at, map_id, across, down in self.places:
                     by_map[map_id].append((across, down, at))
                 boss = max(self.hits, key=lambda name: round((self.hits[name][1] - self.hits[name][0]) / 1000))
-                self.fights.append((self.zone, boss, self.number, dict(by_map)))
+                self.fights.append((self.zone, boss, self.number, dict(by_map), first, last))
         self._start(False)
 
 
@@ -126,27 +143,28 @@ def read(path: Path) -> list:
             reader.read(line)
     reader.finish()
     found = []
-    for zone, boss, number, by_map in reader.fights:
+    for zone, boss, number, by_map, first, last in reader.fights:
         for map_id, rows in by_map.items():
             places = in_world(zone, map_id, np.array(rows))
             if places is not None:
-                found.append((zone, boss, Pull(path.name, number, map_id, places)))
+                found.append((zone, boss, Pull(path.name, number, map_id, places, first, last)))
     return found
 
 
 def of_room(pulls: dict, room, floor: int = 0, ways=()) -> tuple[np.ndarray, dict]:
     """The places in a room as rows of (x, z, the fight's number), and how
-    many lie on each map. *pulls* is {(zone, boss): [Pull]}. Of a room with
-    floors: those of the *floor*, 0 the first, the *ways* being the stairs
-    from each to the next."""
+    many lie on each map: those at the boss, or of the whole combat where the
+    room asks for it (Room.whole). *pulls* is {(zone, boss): [Pull]}. Of a room
+    with floors: those of the *floor*, 0 the first, the *ways* being the
+    stairs from each to the next."""
     x, _y, z = room.middle
     fights, rows, maps = {}, [np.zeros((0, 3))], collections.Counter()
     for boss in room.bosses:
         for pull in pulls.get((room.zone, boss), ()):
             if room.maps and pull.map_id not in room.maps:
                 continue
-            places = pull.places
-            if ways:
+            places = pull.places if room.whole else pull.at_the_boss()
+            if ways and len(places):
                 times = [-np.inf, *_climbs(places, ways), np.inf]
                 places = places[(places[:, 2] >= times[floor]) & (places[:, 2] < times[floor + 1])]
             here = places[(abs(places[:, 0] - x) < room.half - 150) & (abs(places[:, 1] - z) < room.half - 150)]
