@@ -83,6 +83,11 @@ jobs:
     - name: Compile installer (Inno Setup)
       run: iscc /DAppVersion=${{ steps.version.outputs.VERSION }} installer\esolog-gui.iss
 
+    # The publisher, the product and the version, as Windows reads them from
+    # the two files (esolog-tail.spec, installer/esolog-gui.iss)
+    - name: Check the version details of the app and the installer
+      run: .\scripts\check_version_details.ps1 "${{ steps.version.outputs.VERSION }}" dist\esolog-gui\esolog-gui.exe, "dist\esolog-tail-windows-setup-${{ steps.version.outputs.VERSION }}.exe"
+
     # The installer's script, built under another AppId with a small bundle
     # of its own, on what an update can meet that the check below cannot
     # make: the folder named another way, links, read-only files, a program
@@ -435,8 +440,42 @@ jobs:
         timestamp-digest: SHA256
         cache-dependencies: false
 
+    # The uninstaller comes out of the compile, so it is signed between two
+    # (SignedUninstaller in installer/esolog-gui.iss has the reasoning). This
+    # one writes it and stops before it compresses a file: 0.2 seconds,
+    # measured with Inno Setup 6.7.3. That stop is the only end this step
+    # takes: the compile has failed, one uninstaller is there, no installer is
+    - name: Make the uninstaller to sign (Inno Setup)
+      id: uninstaller
+      run: |
+        $PSNativeCommandUseErrorActionPreference = $false
+        iscc "/DAppVersion=$env:VERSION" "/DSignedUninstallerDir=$env:GITHUB_WORKSPACE\dist\uninstaller" installer\esolog-gui.iss
+        $status = $LASTEXITCODE
+        $made = @(Get-ChildItem dist\uninstaller -File -ErrorAction Ignore)
+        $installer = Test-Path "dist\esolog-tail-windows-setup-$env:VERSION.exe"
+        if ($status -ne 2 -or $made.Count -ne 1 -or $made[0].Extension -ne '.e32' -or $installer) {
+          "::error::the compile did not stop for the uninstaller's signature: status $status, wrote '$made', an installer: $installer"
+          exit 1
+        }
+        "The stop above is the one wanted: $($made[0].Name) is there to sign"
+        "file=$($made[0].FullName)" >> $env:GITHUB_OUTPUT
+        exit 0
+
+    - name: Sign the uninstaller
+      uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+      with:
+        endpoint: https://eus.codesigning.azure.net/
+        signing-account-name: flatmapit
+        certificate-profile-name: esologtail
+        files: ${{ steps.uninstaller.outputs.file }}
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+        cache-dependencies: false
+
+    # It stops again unless the uninstaller it finds there is signed
     - name: Compile installer (Inno Setup)
-      run: iscc "/DAppVersion=$env:VERSION" installer\esolog-gui.iss
+      run: iscc "/DAppVersion=$env:VERSION" "/DSignedUninstallerDir=$env:GITHUB_WORKSPACE\dist\uninstaller" installer\esolog-gui.iss
 
     - name: Sign the installer
       uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
@@ -473,8 +512,10 @@ jobs:
 
   # The files a release will carry, on a machine that has no right to sign:
   # each signature, then the update check build-windows ran on the unsigned
-  # installer. Its last step also has the signed app read its own tables. It
-  # is skipped with sign-windows, and a release waits for it
+  # installer. Its last step also has the signed app read its own tables, and
+  # looks at the signature of the uninstaller the installs left (--signed),
+  # which is in no file that could be checked before one. It is skipped with
+  # sign-windows, and a release waits for it
   check-signed-windows:
     needs: [build-windows, sign-windows]
     runs-on: windows-latest
@@ -505,7 +546,7 @@ jobs:
 
     - name: Check an update to the signed version leaves one version, whole
       timeout-minutes: 20
-      run: python scripts/check_installer_update.py "dist\esolog-tail-windows-setup-$env:VERSION.exe" dist\esolog-gui
+      run: python scripts/check_installer_update.py "dist\esolog-tail-windows-setup-$env:VERSION.exe" dist\esolog-gui --signed
 
   release:
     if: startsWith(github.ref, 'refs/tags/')

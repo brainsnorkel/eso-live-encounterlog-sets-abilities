@@ -1,6 +1,10 @@
 ; Inno Setup script for ESO Log Tail (GUI)
 ; Build: iscc /DAppVersion=x.y.z installer\esolog-gui.iss
 ; Expects the PyInstaller onedir output at dist\esolog-gui\
+;
+; A release adds /DSignedUninstallerDir=<a folder's full path>, and compiles
+; twice (sign-windows in .github\workflows\build-installers.yml). See
+; SignedUninstaller below
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -8,7 +12,11 @@
 
 #define AppName "ESO Log Tail"
 #define AppExe "esolog-gui.exe"
-#define AppPublisher "brainsnorkel"
+; The name the certificate of a release's signature carries, so that Windows
+; shows one publisher wherever it names one: at the installer's start, under
+; Installed apps, and in the details of the installer and of the app
+; (esolog-tail.spec). Up to 0.88.0 this was "brainsnorkel"
+#define AppPublisher "FlatMap IT Pty Ltd"
 #define AppURL "https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities"
 
 [Setup]
@@ -19,6 +27,11 @@ AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
+; The installer's own version details. Inno Setup fills in the company, the
+; product and the description from AppPublisher and AppName, but no file
+; version: it takes up to four numbers with dots between them.
+; scripts\check_version_details.ps1 reads them back from the built installer
+VersionInfoVersion={#AppVersion}
 DefaultDirName={autopf}\ESO Log Tail
 DefaultGroupName={#AppName}
 ; Per-user install: no administrator rights required
@@ -32,6 +45,36 @@ SolidCompression=yes
 WizardStyle=modern
 DisableProgramGroupPage=yes
 CloseApplications=yes
+#ifdef SignedUninstallerDir
+; The uninstaller is signed as well, by compiling twice.
+;
+; Setup leaves its uninstaller, unins000.exe, in the app's folder. It comes
+; out of the compile, so signing the finished installer does not sign it: the
+; one 0.88.0 installed had no signature (measured 2027-01-01). The same
+; program is what the installer runs from the user's temporary folder, with no
+; signature there either, and Inno Setup's help says of those copies that
+; without this setting "security software can block them from running". Players
+; do get antivirus warnings at the install; whether this is why is not known.
+;
+; With SignedUninstaller=yes and no SignTool, a compile looks in
+; SignedUninstallerDir for the uninstaller, under a name with a hash of its
+; contents (uninst-<Inno Setup's version>-<hash>.e32). The first compile
+; finds none, so it writes the unsigned one there and stops, before it
+; compresses a file. Once that file is signed, a second compile takes it,
+; checks that it differs from its own by the signature alone, and goes on. It
+; stops again if there is no signature, so no compile with this setting makes
+; an installer that leaves an unsigned uninstaller. Read in Inno Setup 6.7.1's
+; source, which GitHub's runner has, and tried with 6.7.3.
+;
+; A SignTool here would do it in one compile, but it needs a command that
+; signs, and the action that signs a release gives none. Any other build has
+; nothing to sign with, so the setting is only there when the folder is named.
+;
+; A signed uninstaller cannot hold the texts it shows, so they are in a file
+; beside it, unins000.msg, which the uninstall removes
+SignedUninstaller=yes
+SignedUninstallerDir={#SignedUninstallerDir}
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

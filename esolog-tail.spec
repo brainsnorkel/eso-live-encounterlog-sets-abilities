@@ -2,10 +2,11 @@
 # ESO Log Tail GUI: onedir, windowed. Build with: pyinstaller esolog-tail.spec
 
 import os
+import re
 import sys
 
 # The app's own modules, for what the spec reads of them: the picture
-# readers a build leaves out, and the version on macOS
+# readers a build leaves out, and the version on Windows and macOS
 sys.path.insert(0, os.path.join(SPECPATH, 'src'))
 from gui.picture_readers import left_out
 
@@ -109,6 +110,40 @@ a.datas += [('data/client/map_world.json', 'data/client/map_world.json', 'DATA')
 a.binaries = [entry for entry in a.binaries if not left_out(entry[0])]
 pyz = PYZ(a.pure)
 
+# The version details of esolog-gui.exe, which Windows shows in the file's
+# properties. Every release up to 0.88.0 had none: the company, the product
+# and the version of a signed program all read as empty (measured
+# 2027-01-01 on the installed 0.88.0). The company is the name its signature
+# carries (AppPublisher in installer/esolog-gui.iss is the same), and the
+# copyright is the LICENSE's own line. CI reads them back from the built file
+# (scripts/check_version_details.ps1). PyInstaller's module for them loads on
+# Windows only
+_version_details = None
+if sys.platform == 'win32':
+    from PyInstaller.utils.win32 import versioninfo
+    from version import __version__, __version_info__
+
+    with open(os.path.join(SPECPATH, 'LICENSE'), encoding='utf-8') as _license:
+        _copyright = re.search(r'^Copyright .+$', _license.read(), re.MULTILINE).group()
+    _version_details = versioninfo.VSVersionInfo(
+        ffi=versioninfo.FixedFileInfo(filevers=(*__version_info__, 0),
+                                      prodvers=(*__version_info__, 0)),
+        kids=[
+            # US English in Unicode, as Windows writes the pair: once as text
+            # and once as two numbers
+            versioninfo.StringFileInfo([versioninfo.StringTable('040904B0', [
+                versioninfo.StringStruct('CompanyName', 'FlatMap IT Pty Ltd'),
+                versioninfo.StringStruct('FileDescription', 'ESO Log Tail'),
+                versioninfo.StringStruct('FileVersion', __version__),
+                versioninfo.StringStruct('InternalName', 'esolog-gui'),
+                versioninfo.StringStruct('LegalCopyright', _copyright),
+                versioninfo.StringStruct('OriginalFilename', 'esolog-gui.exe'),
+                versioninfo.StringStruct('ProductName', 'ESO Log Tail'),
+                versioninfo.StringStruct('ProductVersion', __version__),
+            ])]),
+            versioninfo.VarFileInfo([versioninfo.VarStruct('Translation', [0x0409, 1200])]),
+        ])
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -128,6 +163,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=_icon,
+    version=_version_details,
 )
 
 coll = COLLECT(
