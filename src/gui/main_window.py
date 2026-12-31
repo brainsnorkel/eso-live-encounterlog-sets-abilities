@@ -3828,6 +3828,10 @@ class MainWindow(QMainWindow):
         self._hide_names = bool(checked)
         if self._hide_names:
             self.fight_views.forget_search()
+            # Also while another tab is on screen: the page, redrawn below,
+            # would look for the name in the hidden ones, find no row and
+            # lose the one selected
+            self.events_view.set_search("")
         self.history_list.hide_names = self._hide_names
         self.config.set("privacy.hide_names", self._hide_names)
         self.config.save()

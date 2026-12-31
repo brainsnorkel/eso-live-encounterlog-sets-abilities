@@ -257,10 +257,20 @@ class TestTheSearch(FightTabsTestCase):
 
     def test_hide_names_empties_the_search(self):
         """A name typed into the field stood in plain letters above a page
-        of blocks (issue #636). By the key and by the box in Settings, on
-        each tab, the graph's too, where the field is greyed out."""
-        from PySide6.QtCore import Qt
+        of blocks (issue #636). By the key, another one on macOS, and by the
+        box in Settings, on each tab, the graph's too, where the field is
+        greyed out."""
+        from unittest import mock
+
         from PySide6.QtTest import QTest
+
+        from gui.keys import sequence
+        from gui.settings_dialog import SettingsDialog
+
+        def ticked(dialog):
+            dialog.hide_names.setChecked(True)
+            return SettingsDialog.Accepted
+        key = sequence("Ctrl+H")[0]
         win = self._window(_entry_with_deaths())
         for index in range(win.fight_tabs.count()):
             for way in ("the key", "Settings"):
@@ -272,16 +282,39 @@ class TestTheSearch(FightTabsTestCase):
                     self.assertTrue(win.search_count.text())
                     win.fight_tabs.setCurrentIndex(index)
                     if way == "the key":
-                        self._key(win, Qt.Key_H, Qt.ControlModifier)
+                        self._key(win, key.key(), key.keyboardModifiers())
                     else:
-                        win.config.set("privacy.hide_names", True)
-                        win._apply_privacy_settings()
+                        with mock.patch.object(SettingsDialog, "exec", ticked):
+                            win._open_settings()
                     self.assertTrue(win.hide_names_action.isChecked())
                     self._is_forgotten(win)
                     win.fight_tabs.setCurrentIndex(0)
                     self._is_forgotten(win)
                     win.hide_names_action.setChecked(False)
                     self.assertEqual(win.search_field.text(), "")  # it is not brought back
+
+    def test_hide_names_empties_a_search_cleared_before_or_out_of_sight(self):
+        """Esc empties the field and leaves its text to Ctrl+Z; with no
+        fight on screen the field is hidden and comes back with the next.
+        And whatever was typed: a nickname has no @."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        win = self._window(_entry_with_deaths())
+        for case in ("cleared by Esc", "no fight on screen"):
+            with self.subTest(case):
+                win.hide_names_action.setChecked(False)
+                win.search_field.setFocus()
+                QTest.keyClicks(win.search_field, "brains")
+                if case == "cleared by Esc":
+                    self._key(win, Qt.Key_Escape)
+                    self.assertEqual(win.search_field.text(), "")
+                else:
+                    win._show_replaying()
+                    self.assertFalse(win.search_field.isVisible())
+                self.assertTrue(win.search_field.isUndoAvailable())
+                win.hide_names_action.setChecked(True)
+                win._show_fight()
+                self._is_forgotten(win)
 
     def test_names_shown_again_leave_a_search_alone(self):
         win = self._window(_entry_with_deaths())
@@ -296,6 +329,7 @@ class TestTheSearch(FightTabsTestCase):
         in use: emptied with the focus elsewhere it goes, and the Find
         button is back; emptied under the cursor it stays for the next
         search."""
+        from PySide6.QtTest import QTest
         win = self._window(_entry_with_deaths())
         win.set_text_size(200)
         win.resize(win.minimumSizeHint().width(), 720)
@@ -306,7 +340,8 @@ class TestTheSearch(FightTabsTestCase):
             with self.subTest(cursor_in_it=cursor_in_it):
                 win.hide_names_action.setChecked(False)
                 win._find()
-                win.search_field.setText("@brains")
+                QTest.keyClicks(win.search_field, "@brains")
+                self.assertTrue(win.search_field.isUndoAvailable())
                 if not cursor_in_it:
                     win.fight_view.setFocus()
                 self.assertTrue(views.search_open())
@@ -315,6 +350,8 @@ class TestTheSearch(FightTabsTestCase):
                 self.assertEqual(views.search_open(), cursor_in_it)
                 self.assertEqual(win.search_field.isVisible(), cursor_in_it)
                 self.assertEqual(views.find_button.isVisible(), not cursor_in_it)
+                # And the cursor stays where the reader has it
+                self.assertIs(win.focusWidget(), win.search_field if cursor_in_it else win.fight_view)
 
     def test_a_pen_crit_save_keeps_the_search_on_deaths(self):
         """A pen/crit Save with Deaths on screen draws the fight again in
