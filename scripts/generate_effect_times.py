@@ -82,6 +82,9 @@ GAME_NAMES = {"Major Brutality or Sorcery": ("Major Brutality", "Major Sorcery")
 LEFT_OUT = frozenset((
     "120008", "120013", "120015", "177885", "177886",  # caster-less, another value
     "220061", "163359", "217699", "227082",  # on their caster alone: the set or script in use
+    "61763", "171900", "263873",  # the same: Powerful Assault, Pearlescent Ward, Calculated Defense
+    "32956", "266179",  # the caster's own, larger buff: Standard of Might, Bright Harbinger
+    "32950", "264991",  # an effect of the standard that changes no hit, and Calculated Defense's shield
     "227069", "227070", "231753", "218988", "216945", "217790",  # a scribed skill's, named after its script
     "227066", "227073", "227085", "227087", "227088", "227089", "227092", "227110", "227111", "227112",
     "227113", "227120", "227121", "227122", "227123", "227124", "227030",

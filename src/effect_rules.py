@@ -425,7 +425,9 @@ stay as they are, since their bars have a height each.
 
 The default order is that of the buff paper (issues #335 and #356): what an
 effect adds to a trial group's damage as kept up, the taunt above the debuffs
-as nothing works without it, and last what the paper could not measure. The
+as nothing works without it, and last what the paper could not measure. It is
+the order of the paper's version 0.7. In 0.8 Major Berserk stands above Major
+Force and Lucent Echoes, three that are too close to rank. The
 order of a saved text is the user's once they have edited it. One nobody
 edited would keep the old order for good, so version 8 replaces it
 (DEFAULTS_BEFORE_8): every default text since 0.9.0 ends as those rules after
@@ -626,8 +628,8 @@ BOSS_DEBUFFS_COMMENT = "# Boss debuffs; in a fight without a boss they measure t
 # The rules a fresh install starts with, in the order of their rows on the
 # timeline (issue #423): the group buffs, then the taunt and the boss debuffs
 # (the Off-Balance ids beyond the first six are the maintainer's list), each
-# side in the order of what they add in trials by the buff paper (issues
-# #335, #356), those it could not measure last. Crux is a commented-out
+# side in the order of what they add in trials by the buff paper's version 0.7
+# (issues #335, #356), those it could not measure last. Crux is a commented-out
 # example (issue #80: a row only an Arcanist logging the fight ever gets)
 DEFAULT_RULES = (
     "# Tracked effects, one per line: Name = ability ids on <scope> [stacks | each | dots]\n"

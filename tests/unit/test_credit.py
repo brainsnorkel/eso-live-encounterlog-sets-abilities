@@ -864,6 +864,17 @@ class TestInTheEngine(unittest.TestCase):
         self.assertGreater(credits[0], 0)
         self.assertEqual(credits[1], 0)
 
+    def test_wearing_a_set_is_not_having_its_buff(self):
+        """The start line of who wears Powerful Assault lists the set's passive
+        (61763). The buff that a tank gives them (61771) is the tank's still."""
+        lines = self.boss_fight(self.effect(28500, "GAINED", 61771, _player(1), _player(2)))
+        listed = [line.replace(",PLAYER_INFO,2,[45549],[1]", ",PLAYER_INFO,2,[45549,61763],[1,1]") for line in lines]
+        self.assertNotEqual(lines, listed)
+        credits = [{s["name"]: s["credit"] for s in self.tank(self.entries(its)[0])["sources"]}["Powerful Assault"]
+                   for its in (lines, listed)]
+        self.assertGreater(credits[0], 0)
+        self.assertEqual(credits[0], credits[1])
+
     def test_a_crusher_has_the_value_of_the_glyph_on_its_casters_weapon(self):
         """A tank's or a healer's glyph on an Infused staff and on one that
         is not, and the stronger of two."""

@@ -13,7 +13,7 @@ EFFECTS. Each effect counts in one part of the game's damage formula
 - DAMAGE is a factor on the hit, measured and not read from the game: a
   buff to weapon and spell damage is worth more to a player who has less
   of it, so what a hit gains from 430 points is not in the log. The
-  factors are the group buffs study's (version 0.7, 406 logs of 2026), the
+  factors are the group buffs study's (version 0.8, 406 logs of 2026), the
   "mean factor while up" of its Appendix A: from pairs of hits by one player
   with one skill on one boss, the buff on one hit and not on the other, the
   average over every hit the buff stood on. (Minor Savagery or Prophecy is
@@ -53,7 +53,16 @@ too, and less what only looks like the effect:
   has them);
 - an id on its own caster alone that says the set or skill is in use, not
   that the buff is up (Lucent Echoes' 220061: its wearer does not get the
-  critical damage);
+  critical damage; Powerful Assault's 61763, Pearlescent Ward's 171900 and
+  Calculated Defense's 263873). A start line lists the last three, and read
+  as the buff they took the credit for that player's hits from whoever gave
+  them the real one (issue #680);
+- the caster's own buff where it is a larger one than the group gets:
+  Standard of Might's 32956 and Bright Harbinger's 266179. The factors are
+  the group's, from the hits of players who cast neither;
+- another effect of the same name: the short shield that Calculated Defense
+  gives its caster (264991), and an effect of the Dragonknight Standard that
+  changes no hit (32950: ×1.000 on the study's 1,643 pairs of hits);
 - ids of scribed skills whose name follows the script and not the effect:
   227069 is a "Magical Banner" in one log and a "Shocking Banner" in the
   next.
@@ -152,22 +161,22 @@ EFFECTS: tuple[Effect, ...] = (
     # the study counted on average (its section 4.11). In small groups that is
     # 45 fights, 42 of them with one wearer. Counting them needs their ticks
     _points("Touch of Z'en", "enemies", TAKEN, "455", "126597", value=4.3, says=5, small=2.0),
-    _factor("Major Courage", 1.0512, 1.0646, 430, NAMED, "109966"),
-    _factor("Minor Courage", 1.034, 1.0377, 215, NAMED,
+    _factor("Major Courage", 1.0512, 1.0642, 430, NAMED, "109966"),
+    _factor("Minor Courage", 1.0355, 1.0375, 215, NAMED,
             "121878 137348 147417 159310 159341 159352 159356 172721 175664 183579 186230 186235 187940 259634"),
-    _factor("Powerful Assault", 1.0356, 1.0444, 307, "180", "61763 61771"),
-    _factor("Pearlescent Ward", 1.0185, 1.0178, 180, "648", "171900 172621"),
-    _factor("Major Slayer", 1.0674, 1.0793, 10, NAMED, "93109"),
-    _factor("Major Berserk", 1.0555, 1.07, 10, NAMED, "61745 267420"),
-    _factor("Minor Berserk", 1.0315, 1.0367, 5, NAMED,
+    _factor("Powerful Assault", 1.0355, 1.0444, 307, "180", "61771"),
+    _factor("Pearlescent Ward", 1.019, 1.0178, 180, "648", "172621"),
+    _factor("Major Slayer", 1.0675, 1.0793, 10, NAMED, "93109"),
+    _factor("Major Berserk", 1.0602, 1.0694, 10, NAMED, "61745 267420"),
+    _factor("Minor Berserk", 1.0331, 1.0369, 5, NAMED,
             "61744 62636 80471 80481 114862 123323 150782 175655 196184 242718 243916 258640 267570"),
     # Two names each, and one buff: since 12.1 the game writes one name for
     # both, and before that the second changed nothing on top of the first
-    _factor("Major Brutality or Sorcery", 1.0844, 1.0866, 20, "61",
+    _factor("Major Brutality or Sorcery", 1.0888, 1.0882, 20, "61",
             "36903 61665 61687 62147 62240 62387 62415 63227 64555 64558 72933 72936 76518 85623 86685 86695"
             " 89107 89110 92503 92512 95125 126670 131311 131341 131343 131344 131350 167853 168215 168273"
             " 168281 168282 168447 183049 228043 228044 228045 228046 261904 265932 267554 267555"),
-    _factor("Minor Brutality or Sorcery", 1.0473, 1.0455, 10, BY_HAND,
+    _factor("Minor Brutality or Sorcery", 1.0477, 1.0457, 10, BY_HAND,
             "61662 61685 61799 62800 120017 120023 259761"),
     # Critical chance: 6 points of it, worth the more the larger the player's
     # critical damage is and the fewer of their hits are critical without it
@@ -175,16 +184,16 @@ EFFECTS: tuple[Effect, ...] = (
             "61666 61691 61882 61898 62319 62320 79447 120028 120029"),
     _factor("Aggressive Horn's larger pools", 1.0229, 1.0229, 10, BY_HAND, "40224 94800 120021 120025"),
     _factor("Aura of Pride", 1.0265, 1.0265, 260, "627", "163401"),
-    _factor("Resonating Glyphic", 1.0176, 1.0176, 200, BY_HAND, "194207"),
-    _factor("Magical Banner", 1.0279, 1.0303, None, BY_HAND, "217705"),
-    _factor("Shattering Banner", 1.0414, 1.0414, None, BY_HAND, "227004"),
-    _factor("Bright Harbinger", 1.041, 1.0588, None, BY_HAND, "263672 266179"),
-    _factor("Calculated Defense", 1.0265, 1.0307, None, BY_HAND, "263873 264991 268274"),
-    _factor("Standard of Might", 1.0352, 1.0578, None, BY_HAND, "32948 32950 32956"),
+    _factor("Resonating Glyphic", 1.0178, 1.0178, 200, BY_HAND, "194207"),
+    _factor("Magical Banner", 1.0276, 1.0303, None, BY_HAND, "217705"),
+    _factor("Shattering Banner", 1.0417, 1.0417, None, BY_HAND, "227004"),
+    _factor("Bright Harbinger", 1.0406, 1.0566, None, BY_HAND, "263672"),
+    _factor("Calculated Defense", 1.0265, 1.0301, None, BY_HAND, "268274"),
+    _factor("Standard of Might", 1.0277, 1.0359, None, BY_HAND, "32948"),
     # On the target, but the study found no sum they belong to
-    _factor("Off Balance", 1.0385, 1.0118, None, BY_HAND,
+    _factor("Off Balance", 1.0383, 1.0118, None, BY_HAND,
             "34733 34737 39077 45834 45902 62988 120014 125750 130139 130145 131562 137312", "enemies"),
-    _factor("Heat Shock", 1.0167, 1.0356, None, BY_HAND, "134340", "enemies"),
+    _factor("Heat Shock", 1.0164, 1.0354, None, BY_HAND, "134340", "enemies"),
 )
 INDEX = {effect.name: at for at, effect in enumerate(EFFECTS)}
 
@@ -218,8 +227,8 @@ SOURCES: dict[str, Source] = {
     **_named(SET, {
         "Spell Power Cure": "66902", "Vestment of Olorime": "109994", "Claw of Yolnahkriin": "121878",
         "Saxhleel Champion": "154830", "Roaring Opportunist": "135923", "Master Architect": "93120",
-        "War Machine": "93442", "Tooth of Lokkestiiz": "121871", "Powerful Assault": "61763 61771",
-        "Pearlescent Ward": "171900 172621", "Lucent Echoes": "220015", "Spaulder of Ruin": "163401",
+        "War Machine": "93442", "Tooth of Lokkestiiz": "121871", "Powerful Assault": "61771",
+        "Pearlescent Ward": "172621", "Lucent Echoes": "220015", "Spaulder of Ruin": "163401",
         "The Blind": "214863", "Turning Tide": "167061", "Archdruid Devyric": "176815", "Nunatak": "167681",
         "Corpseburster": "230694", "Magma Incarnate": "159310 159341 159352 159356", "Tremorscale": "80866",
         "Crimson Oath's Rive": "159288", "Roar of Alkosh": "76667", "Z'en's Redress": "126597",
@@ -242,8 +251,8 @@ SOURCES: dict[str, Source] = {
         "Dragonknight passive": "61799 259761", "Templar passive": "62800",
         "Nightblade passive": "61882 61898", "Sorcerer passive": "62319 62320"}),
     **_named(MASTERY, {
-        "Ink-Scribe's Verve": "263418", "Lead from the Front": "263306", "Bright Harbinger": "263672 266179",
-        "Calculated Defense": "263873 264991 268274", "Tundra's Maw": "263825"}),
+        "Ink-Scribe's Verve": "263418", "Lead from the Front": "263306", "Bright Harbinger": "263672",
+        "Calculated Defense": "268274", "Tundra's Maw": "263825"}),
 }
 # Status effects. Each is named by its kind of damage, but for the skill that
 # puts three of them on at once: its cast says so
@@ -264,15 +273,17 @@ NAMING: dict[str, str] = {
        if source not in ("120013", "120015", "177886", "267420")},
     "217522": "Minor Courage", "227600": "Minor Courage"}
 
-# The ids only their holder puts on: none of their 48,335 GAINED lines in the
-# 444 split logs is on anybody but the caster. Where a PLAYER_INFO line alone
-# tells of one (14,888 times, 10,640 of them Inspired Scholarship's Major
-# Brutality, 183049) it is the player's own. Of the other ids such lines
-# have, Lucent Echoes is of who wears the set (2,667 times), and the caster
-# of the rest is not known (672 times, 484 of them a banner's)
+# The ids only their holder puts on: none of their 27,375 GAINED lines in 430
+# split logs is on anybody but the caster. Where a PLAYER_INFO line alone
+# tells of one it is the player's own. In the 444 logs of 2026 that was 14,888
+# times, 10,640 of them Inspired Scholarship's Major Brutality, 183049 (and
+# some of three ids that are not in the table since, see Ids above). Of the
+# other ids such lines have, Lucent Echoes is of who wears the set (2,667
+# times), and the caster of the rest is not known (672 times, 484 of them a
+# banner's)
 OWN_ONLY = frozenset((
-    "183049", "172721", "171900", "61763", "263873", "80481", "258640", "85623", "267420", "72933", "85611", "86685",
-    "114862", "242718", "103708", "116775", "64558", "267554", "267555", "267570", "261904"))
+    "183049", "172721", "80481", "258640", "85623", "267420", "72933", "85611", "86685", "114862", "242718", "103708",
+    "116775", "64558", "267554", "267555", "267570", "261904"))
 # What a set gives its wearer at all times, for which the game writes no line,
 # or one for some of it: the Oakensoul Ring's Minor Courage (172721) is in
 # the PLAYER_INFO lines of its wearers and its Minor Berserk is not. A test

@@ -66,7 +66,9 @@ as FADED and GAINED a millisecond or two apart and gives two rows.
   keeps food, passives and more through a death, and the game writes the end of
   most of the rest. So a player's copy ends there only if nothing later shows
   it: no FADED or UPDATED of its own before its next GAINED, and no PLAYER_INFO
-  that lists it.
+  that lists it. The paper's scanner has left UPDATED out since (its version
+  0.8, issue #680): by the hits, a fifth to a third of the copies that such a
+  line names next after a death had ended with it. Here they still count.
 - **An effect that only a PLAYER_INFO names** stands from that line, with no
   caster, until a line that names the effect, a PLAYER_INFO without it, or the
   above. It was there earlier too, but no line says since when.
@@ -94,7 +96,8 @@ the lines in Python took 22 s with eight processes; every monster hit on a
 player with the 38 effects followed on both units, 9 s against 78. Each log has
 as many lines in the tables as in the file. For the effects on the monster the
 two agreed on every field of all 1,234,910 hits. For those on the player they
-differ in 157,425, since that scan, the paper's, ends all at a player's death.
+differ in 157,425, since that scan, the paper's until its version 0.8, ended all
+at a player's death.
 A second reading in Python of the rule above gave the same 64,059,792 rows of
 ``standings`` and 62,709,529 of ``uptimes``.
 """
