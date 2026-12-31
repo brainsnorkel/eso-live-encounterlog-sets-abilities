@@ -297,16 +297,20 @@ def main(argv=None) -> None:
         sys.exit("this films the look of the app on Windows, on Windows")
     if not args.log.is_file():
         sys.exit(f"no such log: {args.log}")
+    # A shot is drawn FADE_S of film longer than asked for, and the next one's start lies
+    # over that; its own start lies under the one before, so it cannot be shorter than that
+    fade = round(FADE_S * FPS)
+    stretches = [(start, round((end - start) / 1000 / args.speed * FPS))
+                 for start, end in args.shot or map(shot_ms, SHOTS)]
+    if min(count for _start, count in stretches) < fade:
+        sys.exit(f"a shot is too short to blend: at {args.speed}x it takes "
+                 f"{FADE_S * args.speed:g} s of the fight or more")
     ffmpeg = find_ffmpeg(args.ffmpeg)
     sys.path.insert(0, str(ROOT / "src"))
     app = start_app()
     entry, states = load_fight(args.log, args.boss)
     window = film_window(app, entry, states)
-    fade = round(FADE_S * FPS)
-    # A shot is drawn FADE_S of film longer than asked for: the next one's start lies over that
-    shots = [frames(app, window, start, round((end - start) / 1000 / args.speed * FPS) + fade,
-                    args.speed)
-             for start, end in args.shot or map(shot_ms, SHOTS)]
+    shots = [frames(app, window, start, count + fade, args.speed) for start, count in stretches]
     args.out.mkdir(parents=True, exist_ok=True)
     # Made beside the old one and put in its place only when it is good
     with tempfile.TemporaryDirectory() as scratch:

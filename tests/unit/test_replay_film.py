@@ -135,6 +135,25 @@ class TestTheFiles(unittest.TestCase):
             self.assertEqual((out / film.FILM).read_bytes(), b"the last one")
             self.assertFalse((out / film.STILL).exists())
 
+    def test_a_shot_too_short_to_blend_is_refused_before_the_log_is_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "a.log"
+            log.write_text("", encoding="utf-8")
+            read = InterruptedError("the log is read")
+            with mock.patch.object(film.sys, "platform", "win32"), \
+                    mock.patch.multiple(film, start_app=mock.DEFAULT, find_ffmpeg=mock.DEFAULT,
+                                        load_fight=mock.Mock(side_effect=read)):
+                for shots, speed in (("1:58-2:00", "5"), ("1:58-2:36 5:36-5:38.4", "5"),
+                                     ("0:01-0:01.4", "1")):
+                    given = [part for shot in shots.split() for part in ("--shot", shot)]
+                    with self.subTest(shots=shots), self.assertRaises(SystemExit) as stopped:
+                        film.main(["--log", str(log), "--speed", speed, *given])
+                    self.assertIn("too short", str(stopped.exception.code))
+                # As long as the blend is enough, and so are the film's own shots
+                for given in (["--shot", "1:58-2:00.5"], []):
+                    with self.subTest(given=given), self.assertRaises(InterruptedError):
+                        film.main(["--log", str(log), *given])
+
     def test_no_ffmpeg_is_said_before_anything_is_read(self):
         with mock.patch.object(film.shutil, "which", return_value=None), \
                 self.assertRaises(SystemExit) as stopped:
