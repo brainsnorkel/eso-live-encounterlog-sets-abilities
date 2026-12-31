@@ -18,7 +18,7 @@ The ground of a cell has up to sixteen textures, laid over each other. The
 cell's file lists what each one's number is, and four grids of 128 by 128
 points say how much of each there is; a fifth tints the whole. As far as those
 are textures the client's table does not have, and where there is none at all,
-the ground is grey and not black: neither is in any of the 72 rooms' pictures.
+the ground is grey and not black: neither is in any of the 74 rooms' pictures.
 The numbers are those of the client's 41st table of definitions: byte 25 has
 how many metres the texture spans, bytes 33 and 37 the files of its colours
 and its bumps.
