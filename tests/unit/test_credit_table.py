@@ -92,6 +92,20 @@ class TestEffects(unittest.TestCase):
     def test_no_caster_less_id_is_followed(self):
         self.assertTrue({"120008", "120013", "120015", "177885", "177886"}.isdisjoint(credit_table.followed()))
 
+    def test_what_only_shares_a_buffs_name_is_not_followed(self):
+        """The passive of who wears the set or has the mastery, the shield of
+        Calculated Defense, and of Standard of Might its caster's own buff and
+        the effect of the standard (issue #680)."""
+        for name, buff, others in (("Powerful Assault", "61771", {"61763"}), ("Pearlescent Ward", "172621", {"171900"}),
+                                   ("Calculated Defense", "268274", {"263873", "264991"}),
+                                   ("Standard of Might", "32948", {"32950", "32956"})):
+            with self.subTest(name):
+                self.assertEqual(EFFECTS[credit_table.INDEX[name]].ids, (buff,))
+                self.assertTrue(others.isdisjoint(credit_table.followed()))
+
+    def test_an_id_of_its_holders_alone_is_one_that_is_followed(self):
+        self.assertLessEqual(credit_table.OWN_ONLY, set(credit_table.followed()))
+
 
 def _figure(effect, value):
     return f"×{value:.4f}" if effect.part == DAMAGE else f"{value:,g}"

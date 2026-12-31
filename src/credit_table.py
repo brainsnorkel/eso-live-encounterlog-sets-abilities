@@ -53,7 +53,14 @@ too, and less what only looks like the effect:
   has them);
 - an id on its own caster alone that says the set or skill is in use, not
   that the buff is up (Lucent Echoes' 220061: its wearer does not get the
-  critical damage);
+  critical damage; Powerful Assault's 61763, Pearlescent Ward's 171900 and
+  Calculated Defense's 263873). A start line lists it, and read as the buff
+  it took the credit for that player's hits from whoever gave them the real
+  one (issue #680);
+- another effect of the same name: the short shield that Calculated Defense
+  gives its caster (264991), and of Standard of Might its caster's own buff,
+  which is larger and nobody else's (32956), and an effect of the standard
+  that changes no hit (32950: ×1.000 on the study's 1,643 pairs of hits);
 - ids of scribed skills whose name follows the script and not the effect:
   227069 is a "Magical Banner" in one log and a "Shocking Banner" in the
   next.
@@ -155,8 +162,8 @@ EFFECTS: tuple[Effect, ...] = (
     _factor("Major Courage", 1.0512, 1.0642, 430, NAMED, "109966"),
     _factor("Minor Courage", 1.0355, 1.0375, 215, NAMED,
             "121878 137348 147417 159310 159341 159352 159356 172721 175664 183579 186230 186235 187940 259634"),
-    _factor("Powerful Assault", 1.0355, 1.0444, 307, "180", "61763 61771"),
-    _factor("Pearlescent Ward", 1.019, 1.0178, 180, "648", "171900 172621"),
+    _factor("Powerful Assault", 1.0355, 1.0444, 307, "180", "61771"),
+    _factor("Pearlescent Ward", 1.019, 1.0178, 180, "648", "172621"),
     _factor("Major Slayer", 1.0675, 1.0793, 10, NAMED, "93109"),
     _factor("Major Berserk", 1.0602, 1.0694, 10, NAMED, "61745 267420"),
     _factor("Minor Berserk", 1.0331, 1.0369, 5, NAMED,
@@ -179,8 +186,8 @@ EFFECTS: tuple[Effect, ...] = (
     _factor("Magical Banner", 1.0276, 1.0303, None, BY_HAND, "217705"),
     _factor("Shattering Banner", 1.0417, 1.0417, None, BY_HAND, "227004"),
     _factor("Bright Harbinger", 1.0408, 1.0579, None, BY_HAND, "263672 266179"),
-    _factor("Calculated Defense", 1.0265, 1.0301, None, BY_HAND, "263873 264991 268274"),
-    _factor("Standard of Might", 1.0277, 1.0359, None, BY_HAND, "32948 32950 32956"),
+    _factor("Calculated Defense", 1.0265, 1.0301, None, BY_HAND, "268274"),
+    _factor("Standard of Might", 1.0277, 1.0359, None, BY_HAND, "32948"),
     # On the target, but the study found no sum they belong to
     _factor("Off Balance", 1.0383, 1.0118, None, BY_HAND,
             "34733 34737 39077 45834 45902 62988 120014 125750 130139 130145 131562 137312", "enemies"),
@@ -218,8 +225,8 @@ SOURCES: dict[str, Source] = {
     **_named(SET, {
         "Spell Power Cure": "66902", "Vestment of Olorime": "109994", "Claw of Yolnahkriin": "121878",
         "Saxhleel Champion": "154830", "Roaring Opportunist": "135923", "Master Architect": "93120",
-        "War Machine": "93442", "Tooth of Lokkestiiz": "121871", "Powerful Assault": "61763 61771",
-        "Pearlescent Ward": "171900 172621", "Lucent Echoes": "220015", "Spaulder of Ruin": "163401",
+        "War Machine": "93442", "Tooth of Lokkestiiz": "121871", "Powerful Assault": "61771",
+        "Pearlescent Ward": "172621", "Lucent Echoes": "220015", "Spaulder of Ruin": "163401",
         "The Blind": "214863", "Turning Tide": "167061", "Archdruid Devyric": "176815", "Nunatak": "167681",
         "Corpseburster": "230694", "Magma Incarnate": "159310 159341 159352 159356", "Tremorscale": "80866",
         "Crimson Oath's Rive": "159288", "Roar of Alkosh": "76667", "Z'en's Redress": "126597",
@@ -243,7 +250,7 @@ SOURCES: dict[str, Source] = {
         "Nightblade passive": "61882 61898", "Sorcerer passive": "62319 62320"}),
     **_named(MASTERY, {
         "Ink-Scribe's Verve": "263418", "Lead from the Front": "263306", "Bright Harbinger": "263672 266179",
-        "Calculated Defense": "263873 264991 268274", "Tundra's Maw": "263825"}),
+        "Calculated Defense": "268274", "Tundra's Maw": "263825"}),
 }
 # Status effects. Each is named by its kind of damage, but for the skill that
 # puts three of them on at once: its cast says so
@@ -264,15 +271,17 @@ NAMING: dict[str, str] = {
        if source not in ("120013", "120015", "177886", "267420")},
     "217522": "Minor Courage", "227600": "Minor Courage"}
 
-# The ids only their holder puts on: none of their 48,335 GAINED lines in the
-# 444 split logs is on anybody but the caster. Where a PLAYER_INFO line alone
-# tells of one (14,888 times, 10,640 of them Inspired Scholarship's Major
-# Brutality, 183049) it is the player's own. Of the other ids such lines
-# have, Lucent Echoes is of who wears the set (2,667 times), and the caster
-# of the rest is not known (672 times, 484 of them a banner's)
+# The ids only their holder puts on: none of their 27,375 GAINED lines in 430
+# split logs is on anybody but the caster. Where a PLAYER_INFO line alone
+# tells of one it is the player's own. In the 444 logs of 2026 that was 14,888
+# times, 10,640 of them Inspired Scholarship's Major Brutality, 183049 (and
+# some of three ids that are not in the table since, see Ids above). Of the
+# other ids such lines have, Lucent Echoes is of who wears the set (2,667
+# times), and the caster of the rest is not known (672 times, 484 of them a
+# banner's)
 OWN_ONLY = frozenset((
-    "183049", "172721", "171900", "61763", "263873", "80481", "258640", "85623", "267420", "72933", "85611", "86685",
-    "114862", "242718", "103708", "116775", "64558", "267554", "267555", "267570", "261904"))
+    "183049", "172721", "80481", "258640", "85623", "267420", "72933", "85611", "86685", "114862", "242718", "103708",
+    "116775", "64558", "267554", "267555", "267570", "261904"))
 # What a set gives its wearer at all times, for which the game writes no line,
 # or one for some of it: the Oakensoul Ring's Minor Courage (172721) is in
 # the PLAYER_INFO lines of its wearers and its Minor Berserk is not. A test
