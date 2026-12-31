@@ -27,6 +27,7 @@ Written 2026-12-14 against `main` 536c079, which is 24 commits after v0.59.0, th
 
 - the GitHub account that owns the repository;
 - the accounts for the home page's domain and for the service in front of it (the page is served through Cloudflare from GitHub Pages);
+- the account for `esologtail.com`, the short address in **About…**, the README, the home page and every copied build picture: its registration, and the Cloudflare rule that redirects it to the home page. Whoever took it, or registered it after it lapsed, could show those readers a page and an installer of their own while the home page itself showed nothing wrong. A posted picture cannot be corrected, so the domain has to be renewed for good;
 - a second repository of the same GitHub account, the account's own site, which holds the domain setting and is outside this repository's rules;
 - any mailbox that receives the password resets of those accounts. It is worth as much as they are.
 

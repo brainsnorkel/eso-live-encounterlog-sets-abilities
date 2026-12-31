@@ -16,7 +16,7 @@ class FightHistoryEntry:
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
-                 'boss_hit_window', 'archive', 'hit_abilities', 'log_stopped', 'trial_run',
+                 'boss_hit_window', 'archive', 'verses_visions', 'hit_abilities', 'log_stopped', 'trial_run',
                  'credit']
 
     def __init__(self):
@@ -137,6 +137,12 @@ class FightHistoryEntry:
         # Archive, in a run whose beginning was not read, and on an entry
         # built without it
         self.archive = None
+        # The Verses and Visions held in the Infinite Archive as the fight
+        # began (verses_visions.fight_field): {'side_room', 'players'}, one
+        # {'name', 'is_local', 'picks'} for each player a PLAYER_INFO came for,
+        # the logging player first, a pick being [kind, name, count, text];
+        # None outside the Archive and on an entry built without it
+        self.verses_visions = None
         # Kill or wipe (pull_outcome.pull_record): boss, bosses, outcome
         # ('kill', 'wipe', 'left', 'unseen' or 'stopped'), health_start and
         # health_left (the boss's %, None when no line carried it),

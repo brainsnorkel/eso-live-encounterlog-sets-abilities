@@ -10,7 +10,8 @@ the fight, which the window has in its picker and its fight line
 (build_render's header); the skills' names, which on screen only a hover
 gives, and what the marks on a bar mean, which only the user guide tells
 (render_build_html's picture=True); and at its foot a strip with the app's
-icon, its name and its home page.
+icon, its name and its home page's short address, which can be typed from a
+picture.
 
 It is a page laid out for itself, since the one on screen has the window's
 width, scroll and text size. WIDTH is where the rows of the gear grid stand
@@ -97,6 +98,7 @@ from PySide6.QtWidgets import QPushButton
 
 from ability_icons import bundle_root
 from gui import text_size
+from gui.about import HOME_PAGE
 from gui.build_render import BUILD_PART, COLUMNS, NO_BUILD, render_build_html
 from gui.fight_render import _theme
 from gui.keys import key_text
@@ -108,7 +110,6 @@ WIDTH, SCALE = 940, 2
 MARGIN, LETTER_PX = 16, 12
 STRIP_PX, LOGO_PX, NAME_PX = 40, 24, 17
 APP_NAME = "ESO Log Tail"
-HOME_PAGE = "xop.co/eso-live-encounterlog-sets-abilities"
 
 # The button's label and what it says in its place, all with one Alt letter
 COPY_LABEL, COPIED_LABEL, NOT_COPIED_LABEL = "&Copy as picture", "&Copied", "&Could not copy"

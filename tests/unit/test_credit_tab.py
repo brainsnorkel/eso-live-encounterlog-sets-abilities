@@ -95,6 +95,96 @@ class TestThePage(unittest.TestCase):
         self.assertEqual(lines[2], "Over the group's 1:00 on the bosses. The player's own DPS over that time is "
                                    "10.0k · 1.0%, and 3.9k of it came from the others' buffs.")
 
+    def test_the_headline_alone_stands_in_the_frame_of_a_conclusion(self):
+        """Issue #651: the frame the Pen and crit tab has round its
+        conclusion, in the theme's colours, and the two parts under it."""
+        from gui.build_render import conclusion_frame
+        from gui.fight_render import _theme
+        for dark in (False, True):
+            page = self.page(_entry(), dark=dark)
+            [(style, framed)] = re.findall(r"<td style='([^']*border[^']*)'>(.*?)</td>", page.split("<p")[0])
+            self.assertEqual(style, conclusion_frame(_theme(dark)))
+            self.assertEqual(_text(framed), "Credited DPS 166.1k · 16.6% of the group's boss damage")
+            self.assertEqual(page.count("border-left-width:3px"), 1)
+        self.assertNotEqual(conclusion_frame(_theme(False)), conclusion_frame(_theme(True)))
+
+    def test_the_headlines_figure_is_a_step_above_the_pages_text(self):
+        """A size relative to the page's own, and nothing else is larger
+        than the page's text. Never a size in points: the wheel's zoom
+        leaves one as it is."""
+        for size in (9.0, 14.0):
+            page = self.page(_entry(), base_pt=size)
+            self.assertIn("<b style='font-size:large'>166.1k · 16.6%</b>", page)
+            self.assertEqual(re.findall(r"font-size:([^;']+)", page).count("large"), 1)
+            self.assertEqual({float(found) for found in re.findall(r"font-size:([\d.]+)pt", page)},
+                             {round(size * 0.85, 2)})
+
+    def test_the_headlines_figure_stays_the_larger_when_the_page_is_zoomed(self):
+        """Ctrl and the mouse wheel zoom a page by its view's font, and the
+        page is not drawn again. A figure of 11.7 pt stood beside words of
+        12 pt at three notches: the line was then no higher than the one
+        under it."""
+        from PySide6.QtGui import QTextTable
+
+        from gui.player_window import CREDIT_TAB, PlayerWindow
+        window = PlayerWindow()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        window.open(_entry(), "1", CREDIT_TAB, dark=False)
+        view = window.view(CREDIT_TAB)
+
+        def line_heights():
+            """(the headline's, its parts') as the page is laid out now."""
+            document = view.document()
+            document.documentLayout().documentSize()
+            frame = next(child for child in document.rootFrame().childFrames() if isinstance(child, QTextTable))
+            headline = frame.cellAt(0, 0).firstCursorPosition().block()
+            parts = headline.next()
+            while parts.isValid() and "own hits" not in parts.text():
+                parts = parts.next()
+            self.assertTrue(parts.isValid(), "the line of the two parts")
+            self.assertIn("Credited DPS", headline.text())
+            return headline.layout().lineAt(0).height(), parts.layout().lineAt(0).height()
+
+        seen = []
+        for notches in (0, 3, 3):
+            view.zoomIn(notches)
+            headline, parts = line_heights()
+            self.assertGreater(headline, parts, view.font().pointSizeF())
+            seen.append(parts)
+        self.assertLess(seen[0], seen[1])
+        self.assertLess(seen[1], seen[2])
+
+    def test_qt_draws_the_frame(self):
+        """Qt's rich text draws a line round a table's cell and round nothing
+        else: the page's first table is the frame, one cell with a hairline
+        on each side and the bar at its left."""
+        from PySide6.QtGui import QTextDocument, QTextFormat, QTextTable
+
+        from gui.fight_render import _theme
+        for dark in (False, True):
+            document = QTextDocument()
+            document.setHtml(self.page(_entry(), dark=dark))
+            frame = next(child for child in document.rootFrame().childFrames() if isinstance(child, QTextTable))
+            self.assertEqual((frame.rows(), frame.columns()), (1, 1))
+            cell = frame.cellAt(0, 0).format().toTableCellFormat()
+            self.assertEqual([cell.leftBorder(), cell.topBorder(), cell.rightBorder(), cell.bottomBorder()],
+                             [3, 1, 1, 1])
+            self.assertEqual(cell.leftBorderBrush().color().name(), _theme(dark)["muted"])
+            self.assertEqual({brush.color().name() for brush in (cell.topBorderBrush(), cell.rightBorderBrush(),
+                                                                 cell.bottomBorderBrush())},
+                             {_theme(dark)["frame_border"]})
+            # And Qt reads the figure in it, and nothing else, as a step larger
+            block = frame.cellAt(0, 0).firstCursorPosition().block()
+            self.assertEqual(block.text(), "Credited DPS 166.1k · 16.6% of the group's boss damage")
+            steps, pieces = {}, block.begin()
+            while not pieces.atEnd():
+                piece = pieces.fragment()
+                steps[piece.text().strip()] = piece.charFormat().intProperty(QTextFormat.Property.FontSizeAdjustment)
+                self.assertFalse(piece.charFormat().hasProperty(QTextFormat.Property.FontPointSize), piece.text())
+                pieces += 1
+            self.assertEqual(steps, {"Credited DPS": 0, "166.1k · 16.6%": 1, "of the group's boss damage": 0})
+
     def test_a_players_own_dps_without_the_others_in_it_or_none(self):
         """The line says only what there is: nobody else's buff on their
         hits, and a healer who never hit a boss."""
@@ -232,6 +322,8 @@ class TestThePage(unittest.TestCase):
                                   (_entry(credit=None), "1", NOT_RECORDED),
                                   (_entry(), "9", NO_PLAYER)):
             self.assertEqual(self.lines(entry, unit), [line])
+            # No figure, no frame: one round an absence would draw the eye to nothing
+            self.assertNotIn("border", self.page(entry, unit))
 
     def test_a_healer_who_brought_nothing(self):
         """Their own hits and the sets they wore still stand there."""
@@ -405,14 +497,16 @@ class TestTheGuide(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
     def test_it_shows_the_top_of_the_page_as_it_is(self):
-        """The page's own three lines. The figures are those of the guide's
-        picture, so only the words can be compared."""
+        """The page's own three lines, the first of them the framed one. The
+        figures are those of the guide's picture, so only the words can be
+        compared."""
         from gui.credit_render import render_credit_html
 
         def words(lines):
-            return [re.sub(r"\d[\d.:]*k?", "#", line) for line in lines]
+            return [re.sub(r"\d[\d.:]*k?", "#", line.strip(" |")) for line in lines]
         shown = re.search(r"```text\n(.+?)\n```", self.text, re.DOTALL).group(1).splitlines()
         self.assertEqual(words(shown), words(_text(render_credit_html(_entry(), "1")).splitlines()[:3]))
+        self.assertIn("The first line stands in a frame", self.text)
 
     @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
     def test_the_words_of_the_app_are_the_guides(self):

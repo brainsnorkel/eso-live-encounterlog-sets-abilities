@@ -779,6 +779,16 @@ def bar_room(page_width: int) -> int:
     return int(page_width * 0.99) - 8
 
 
+def conclusion_frame(theme) -> str:
+    """The style of the table cell that holds a page's conclusion: the build
+    card's hairline on four sides and a 3 px bar in the muted colour at the
+    left. _pen_crit_html says why it looks so (issue #143). The Credited DPS
+    tab frames its headline with the same (gui.credit_render, issue #651), so
+    that a page's answer looks alike wherever it stands."""
+    return (f"border-style:solid;border-width:1px;border-color:{theme['frame_border']};"
+            f"border-left-width:3px;border-left-color:{theme['muted']};padding:5px;padding-left:8px")
+
+
 def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, names, bars=None) -> str:
     """The Penetration and Critical damage sections (pen_crit): the player's
     own rows and the assumed Champion Point rows, the fight's debuffs on
@@ -855,10 +865,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         return (f"<tr>{cell(name)}{cell(value, 'right')}"
                 f"{cell(detail, color=muted, extra=small)}</tr>")
 
-    # The conclusion's frame: the build card's hairline on four sides and
-    # the bar at the left (see the docstring)
-    frame = (f"border-style:solid;border-width:1px;border-color:{theme['frame_border']};"
-             f"border-left-width:3px;border-left-color:{muted};padding:5px;padding-left:8px")
+    frame = conclusion_frame(theme)
 
     # The share of this player's damage that landed under each source
     shares = {(s["on"], s["name"]): s["damage_pct"] for s in data.get("sources") or []}

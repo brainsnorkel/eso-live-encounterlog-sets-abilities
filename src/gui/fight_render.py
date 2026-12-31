@@ -28,7 +28,8 @@ a slot's anchor carries a fragment of its own, as a scribed skill's does.
 In a solo dungeon a line under the header names the Misfortunes the run
 was started with, each name's hover saying what it does, or reads
 "Misfortunes: none" (see misfortunes.py); the plain-text copy adds the same
-line. Nothing shows in any other zone.
+line. Nothing shows in any other zone. In the Infinite Archive the same place
+names the Verses and Visions each player held (see verses_visions_render).
 
 A player who died in the fight gets a death-recap button beside their name
 (see death_render); the fight view opens the recap window when it is clicked.
@@ -139,6 +140,7 @@ from gui.death_render import (
 )
 from gui.name_mask import NO_MASK
 from gui.text_size import scaled_px
+from gui.verses_visions_render import picks_html, picks_text
 from pen_crit import cap_shares
 from player_build import gear_of_rows, normal_set_name, piece_counts
 from pull_outcome import (
@@ -2000,6 +2002,9 @@ def render_html(entry, detailed: bool, dark: bool = False,
              f'{e(str(name))}</a>') if text else e(str(name))
             for i, (name, text) in enumerate(misfortunes)) or "none"
         parts.append(f"<p style='margin:0;color:{muted}'>Misfortunes: {names_html}</p>")
+    # The Verses and Visions of an Infinite Archive fight, a line a player
+    # (gui.verses_visions_render, issue #454)
+    parts.append(picks_html(entry, muted, base_pt, names))
     # No text uptime line: the timeline strip above the pane shows every
     # tracked rule, its label the rule's text (issue #25). The plain copy
     # keeps the line, since text is all a paste can carry
@@ -2301,6 +2306,7 @@ def render_plain_text(entry, pen_crit_options=None, names=None) -> str:
     misfortunes = misfortunes_text(entry)
     if misfortunes:
         lines.append(misfortunes)
+    lines += picks_text(entry, names)
     if entry.buff_summary:
         lines.append(_join(entry.buff_summary))
     boss_fight = _is_boss_fight(entry)
