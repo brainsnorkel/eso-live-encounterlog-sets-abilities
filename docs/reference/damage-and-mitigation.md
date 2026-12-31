@@ -139,7 +139,7 @@ At the end of a boss fight the engine works out what each tank's and healer's se
 A row's part of the formula says how to read its figures:
 
 - **Armour** is in points of resistance or penetration. **Critical damage** and **damage taken** are in percentage points. Points of one part add up.
-- **Damage** is what a hit is multiplied by. These figures are medians over many pairs of hits from the buff paper, not tooltip values: 430 weapon and spell damage is worth more to a player who has less of it. The players of a small group have less of everything, so most of these buffs have a second figure for groups of two to four.
+- **Damage** is what a hit is multiplied by. These figures are averages from the buff paper, over every hit that had the buff (the *mean factor while up* of its Appendix A), not tooltip values: 430 weapon and spell damage is worth more to a player who has less of it. The players of a small group have less of everything, so most of these buffs have a second figure for groups of two to four.
 - **The game's number** is the one in the game's text, where the effect has one. When a patch changes it, the measured figure beside it no longer holds.
 
 | Effect | On | Counts as | Groups of 5 and more | Groups of 2 to 4 | The game's number |
@@ -164,34 +164,34 @@ A row's part of the formula says how to read its figures:
 | Elemental Catalyst | the enemy | critical damage | 15 | 15 | 5 |
 | Major Vulnerability | the enemy | damage taken | 10 | 10 | 10 |
 | Minor Vulnerability | the enemy | damage taken | 5 | 5 | 5 |
-| Touch of Z'en | the enemy | damage taken | 4.5 | 4.5 | 5 |
-| Major Courage | the group | damage | ×1.0569 | ×1.0657 | 430 |
-| Minor Courage | the group | damage | ×1.0298 | ×1.0429 | 215 |
-| Powerful Assault | the group | damage | ×1.0379 | ×1.0454 | 307 |
-| Pearlescent Ward | the group | damage | ×1.0218 | ×1.0198 | 180 |
-| Major Slayer | the group | damage | ×1.0723 | ×1.0785 | 10 |
-| Major Berserk | the group | damage | ×1.0679 | ×1.0766 | 10 |
-| Minor Berserk | the group | damage | ×1.0370 | ×1.0439 | 5 |
-| Major Brutality or Sorcery | the group | damage | ×1.0929 | ×1.1016 | 20 |
-| Minor Brutality or Sorcery | the group | damage | ×1.0500 | ×1.0490 | 10 |
-| Minor Savagery or Prophecy | the group | damage | ×1.0200 | ×1.0200 | 1,314 |
+| Touch of Z'en | the enemy | damage taken | 4.3 | 2 | 5 |
+| Major Courage | the group | damage | ×1.0512 | ×1.0646 | 430 |
+| Minor Courage | the group | damage | ×1.0340 | ×1.0377 | 215 |
+| Powerful Assault | the group | damage | ×1.0356 | ×1.0444 | 307 |
+| Pearlescent Ward | the group | damage | ×1.0185 | ×1.0178 | 180 |
+| Major Slayer | the group | damage | ×1.0674 | ×1.0793 | 10 |
+| Major Berserk | the group | damage | ×1.0555 | ×1.0700 | 10 |
+| Minor Berserk | the group | damage | ×1.0315 | ×1.0367 | 5 |
+| Major Brutality or Sorcery | the group | damage | ×1.0844 | ×1.0866 | 20 |
+| Minor Brutality or Sorcery | the group | damage | ×1.0473 | ×1.0455 | 10 |
+| Minor Savagery or Prophecy | the group | damage | ×1.0435 | ×1.0396 | 1,314 |
 | Aggressive Horn's larger pools | the group | damage | ×1.0229 | ×1.0229 | 10 |
-| Aura of Pride | the group | damage | ×1.0314 | ×1.0277 | 260 |
-| Resonating Glyphic | the group | damage | ×1.0177 | ×1.0177 | 200 |
-| Magical Banner | the group | damage | ×1.0347 | ×1.0355 |  |
-| Shattering Banner | the group | damage | ×1.0418 | ×1.0418 |  |
-| Bright Harbinger | the group | damage | ×1.0405 | ×1.0559 |  |
-| Calculated Defense | the group | damage | ×1.0271 | ×1.0316 |  |
-| Standard of Might | the group | damage | ×1.0346 | ×1.0491 |  |
-| Off Balance | the enemy | damage | ×1.0268 | ×1.0000 |  |
-| Heat Shock | the enemy | damage | ×1.0218 | ×1.0524 |  |
+| Aura of Pride | the group | damage | ×1.0265 | ×1.0265 | 260 |
+| Resonating Glyphic | the group | damage | ×1.0176 | ×1.0176 | 200 |
+| Magical Banner | the group | damage | ×1.0279 | ×1.0303 |  |
+| Shattering Banner | the group | damage | ×1.0414 | ×1.0414 |  |
+| Bright Harbinger | the group | damage | ×1.0410 | ×1.0588 |  |
+| Calculated Defense | the group | damage | ×1.0265 | ×1.0307 |  |
+| Standard of Might | the group | damage | ×1.0352 | ×1.0578 |  |
+| Off Balance | the enemy | damage | ×1.0385 | ×1.0118 |  |
+| Heat Shock | the enemy | damage | ×1.0167 | ×1.0356 |  |
 
 - Major Brutality and Major Sorcery are one buff here, and so are the Minor ones, and Minor Savagery and Minor Prophecy. Before 12.1 gave the two one name, the second already added nothing to the first.
 - Exploitation counts since version 12.1 and Heat Shock since 11.3. The game used their ids for something else before.
-- Some of the game's numbers are the most the effect can give, or change with who brings it. Crusher is 2,108 from an Infused weapon, 1,622 from any other, and more with Torug's Pact. Roar of Alkosh takes off as much as its wearer's Weapon Damage, up to 6,000. Tremorscale grows with its wearer's resistance. Pearlescent Ward gives up to 180, by how many of the group are alive, and Resonating Glyphic up to 200, by the glyphic's health. The app counts 2,108, 6,000 and 2,640 for everybody who brings the first three. For Alkosh that is what the logs show: in each of 29 logs of large veteran groups with eight pairs or more that could show it, the median pair took off at least 5,690.
+- Some of the game's numbers are the most the effect can give, or change with who brings it. Crusher is 2,108 from an Infused weapon, 1,622 from any other, and more with Torug's Pact. Roar of Alkosh takes off as much as its wearer's Weapon Damage, up to 6,000. Tremorscale grows with its wearer's resistance. Pearlescent Ward gives up to 180, by how many of the group are alive, and Resonating Glyphic up to 200, by the glyphic's health. The app counts Crusher by the glyph on its caster's weapons, the stronger one if they carry two, and 2,108 where the log does not have their build or shows no such glyph in it. It counts 6,000 and 2,640 for everybody who brings Alkosh or Tremorscale. For Alkosh that is what the logs show: in each of 29 logs of large veteran groups with eight pairs or more that could show it, the median pair took off at least 5,690.
 - Elemental Catalyst's 15 is a Trial dummy's own debuff, the three weaknesses in one. In a fight each weakness has its row, 5 points each, and nothing comes on top of the three.
-- Touch of Z'en gives 1 point for each damage over time effect of its wearer's, up to 5. The fight's record does not count them, so it is taken at the 4.5 of the paper's middle fight.
-- Off Balance and Heat Shock are on the enemy. The paper found no sum that they belong to, so they count as factors of their own. In small groups Off Balance read as no gain at all.
+- Touch of Z'en gives 1 point for each damage over time effect of its wearer's, up to 5. The fight's record does not count them, so it is taken at what the paper counted on average: 4.3 in large groups and 2.0 in small ones. The second figure is from 45 fights, 42 of them with the same wearer.
+- Off Balance and Heat Shock are on the enemy. The paper found no sum that they belong to, so they count as factors of their own.
 
 The table is `EFFECTS` in `src/credit_table.py`, whose docstring says where each figure comes from, and a test keeps the two equal.
 

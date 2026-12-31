@@ -13,12 +13,23 @@ EFFECTS. Each effect counts in one part of the game's damage formula
 - DAMAGE is a factor on the hit, measured and not read from the game: a
   buff to weapon and spell damage is worth more to a player who has less
   of it, so what a hit gains from 430 points is not in the log. The
-  factors are the group buffs study's (version 0.7, 406 logs of 2026):
-  the middle one of many pairs of hits by one player with one skill on one
-  boss, the buff on one hit and not on the other. The first figure is for
-  groups of five and more, the second for two to four, whose players have
-  less of everything; an effect too rare in small groups has one figure
-  for both. They hold for the game versions 11.2 to 12.1.
+  factors are the group buffs study's (version 0.7, 406 logs of 2026), the
+  "mean factor while up" of its Appendix A: from pairs of hits by one player
+  with one skill on one boss, the buff on one hit and not on the other, the
+  average over every hit the buff stood on. (Minor Savagery or Prophecy is
+  worked out from the formula there, since no single hit shows a critical
+  chance.) The first figure is for groups
+  of five and more (A.1), the second for two to four (A.2), whose players
+  have less of everything; an effect too rare in small groups has one figure
+  for both. They hold for the game versions 11.2 to 12.1, and a test
+  compares them with the study's page in this repository.
+
+  Until version 0.87 they were the middle one of the pairs, in groups of
+  five and more up to a third higher for eleven of the twenty. The sum
+  multiplies every hit by them, and some hits hardly answer to a buff (light
+  attacks, a status effect's own ticks, some procs), which the middle pair
+  does not show (issue #640). Such skills dealt 13% of what the skills with
+  a measured answer dealt under Major Courage in trials.
 
 *says* is the number the game's own text gives for the effect, and *where*
 says where this repository holds that text, so that a refresh after a
@@ -96,9 +107,10 @@ _POINTS = {name: pen or crit for name, _ids, pen, crit in pen_crit.DEBUFFS + pen
 
 
 def _points(name: str, scope: str, part: int, where: str, ids: str, value: float | None = None,
-            says: float | None = None) -> Effect:
+            says: float | None = None, small: float | None = None) -> Effect:
     value = _POINTS[name] if value is None else value
-    return Effect(name, scope, part, value, value, tuple(ids.split()), value if says is None else says, where)
+    return Effect(name, scope, part, value, value if small is None else small, tuple(ids.split()),
+                  value if says is None else says, where)
 
 
 def _factor(name: str, large: float, small: float, says: float | None, where: str, ids: str,
@@ -112,6 +124,7 @@ EFFECTS: tuple[Effect, ...] = (
             " 137321 163062 213286"),
     _points("Minor Breach", "enemies", ARMOUR, NAMED,
             "61742 108825 120019 146908 148803 175667 185910 186479 190180 230694"),
+    # An Infused weapon's: whose glyph is known counts by it (credit.py)
     _points("Crusher", "enemies", ARMOUR, BY_HAND, "17906 120007"),
     _points("Roar of Alkosh", "enemies", ARMOUR, "232", "76667 120018"),
     _points("Crimson Oath's Rive", "enemies", ARMOUR, "602", "159288"),
@@ -135,42 +148,43 @@ EFFECTS: tuple[Effect, ...] = (
     _points("Minor Vulnerability", "enemies", TAKEN, NAMED,
             "42062 68359 79717 81519 120030 124804 124806 130155 130168 130173 183271 186754 191299 228104 228115"
             " 228118", value=5),
-    # 1 point for each damage over time effect of the wearer's, up to 5: the
-    # middle fight of the study's had 4.5. Counting them needs their ticks
-    _points("Touch of Z'en", "enemies", TAKEN, "455", "126597", value=4.5, says=5),
-    _factor("Major Courage", 1.0569, 1.0657, 430, NAMED, "109966"),
-    _factor("Minor Courage", 1.0298, 1.0429, 215, NAMED,
+    # 1 point for each damage over time effect of the wearer's, up to 5: what
+    # the study counted on average (its section 4.11). In small groups that is
+    # 45 fights, 42 of them with one wearer. Counting them needs their ticks
+    _points("Touch of Z'en", "enemies", TAKEN, "455", "126597", value=4.3, says=5, small=2.0),
+    _factor("Major Courage", 1.0512, 1.0646, 430, NAMED, "109966"),
+    _factor("Minor Courage", 1.034, 1.0377, 215, NAMED,
             "121878 137348 147417 159310 159341 159352 159356 172721 175664 183579 186230 186235 187940 259634"),
-    _factor("Powerful Assault", 1.0379, 1.0454, 307, "180", "61763 61771"),
-    _factor("Pearlescent Ward", 1.0218, 1.0198, 180, "648", "171900 172621"),
-    _factor("Major Slayer", 1.0723, 1.0785, 10, NAMED, "93109"),
-    _factor("Major Berserk", 1.0679, 1.0766, 10, NAMED, "61745 267420"),
-    _factor("Minor Berserk", 1.037, 1.0439, 5, NAMED,
+    _factor("Powerful Assault", 1.0356, 1.0444, 307, "180", "61763 61771"),
+    _factor("Pearlescent Ward", 1.0185, 1.0178, 180, "648", "171900 172621"),
+    _factor("Major Slayer", 1.0674, 1.0793, 10, NAMED, "93109"),
+    _factor("Major Berserk", 1.0555, 1.07, 10, NAMED, "61745 267420"),
+    _factor("Minor Berserk", 1.0315, 1.0367, 5, NAMED,
             "61744 62636 80471 80481 114862 123323 150782 175655 196184 242718 243916 258640 267570"),
     # Two names each, and one buff: since 12.1 the game writes one name for
     # both, and before that the second changed nothing on top of the first
-    _factor("Major Brutality or Sorcery", 1.0929, 1.1016, 20, "61",
+    _factor("Major Brutality or Sorcery", 1.0844, 1.0866, 20, "61",
             "36903 61665 61687 62147 62240 62387 62415 63227 64555 64558 72933 72936 76518 85623 86685 86695"
             " 89107 89110 92503 92512 95125 126670 131311 131341 131343 131344 131350 167853 168215 168273"
             " 168281 168282 168447 183049 228043 228044 228045 228046 261904 265932 267554 267555"),
-    _factor("Minor Brutality or Sorcery", 1.05, 1.049, 10, BY_HAND,
+    _factor("Minor Brutality or Sorcery", 1.0473, 1.0455, 10, BY_HAND,
             "61662 61685 61799 62800 120017 120023 259761"),
-    # Critical chance: 6 points of it on what a critical hit adds
-    _factor("Minor Savagery or Prophecy", 1.02, 1.02, 1314, BY_HAND,
+    # Critical chance: 6 points of it, worth the more the larger the player's
+    # critical damage is and the fewer of their hits are critical without it
+    _factor("Minor Savagery or Prophecy", 1.0435, 1.0396, 1314, BY_HAND,
             "61666 61691 61882 61898 62319 62320 79447 120028 120029"),
     _factor("Aggressive Horn's larger pools", 1.0229, 1.0229, 10, BY_HAND, "40224 94800 120021 120025"),
-    _factor("Aura of Pride", 1.0314, 1.0277, 260, "627", "163401"),
-    _factor("Resonating Glyphic", 1.0177, 1.0177, 200, BY_HAND, "194207"),
-    _factor("Magical Banner", 1.0347, 1.0355, None, BY_HAND, "217705"),
-    _factor("Shattering Banner", 1.0418, 1.0418, None, BY_HAND, "227004"),
-    _factor("Bright Harbinger", 1.0405, 1.0559, None, BY_HAND, "263672 266179"),
-    _factor("Calculated Defense", 1.0271, 1.0316, None, BY_HAND, "263873 264991 268274"),
-    _factor("Standard of Might", 1.0346, 1.0491, None, BY_HAND, "32948 32950 32956"),
-    # On the target, but the study found no sum it belongs to. In small
-    # groups Off Balance read as nothing at all
-    _factor("Off Balance", 1.0268, 1.0, None, BY_HAND,
+    _factor("Aura of Pride", 1.0265, 1.0265, 260, "627", "163401"),
+    _factor("Resonating Glyphic", 1.0176, 1.0176, 200, BY_HAND, "194207"),
+    _factor("Magical Banner", 1.0279, 1.0303, None, BY_HAND, "217705"),
+    _factor("Shattering Banner", 1.0414, 1.0414, None, BY_HAND, "227004"),
+    _factor("Bright Harbinger", 1.041, 1.0588, None, BY_HAND, "263672 266179"),
+    _factor("Calculated Defense", 1.0265, 1.0307, None, BY_HAND, "263873 264991 268274"),
+    _factor("Standard of Might", 1.0352, 1.0578, None, BY_HAND, "32948 32950 32956"),
+    # On the target, but the study found no sum they belong to
+    _factor("Off Balance", 1.0385, 1.0118, None, BY_HAND,
             "34733 34737 39077 45834 45902 62988 120014 125750 130139 130145 131562 137312", "enemies"),
-    _factor("Heat Shock", 1.0218, 1.0524, None, BY_HAND, "134340", "enemies"),
+    _factor("Heat Shock", 1.0167, 1.0356, None, BY_HAND, "134340", "enemies"),
 )
 INDEX = {effect.name: at for at, effect in enumerate(EFFECTS)}
 

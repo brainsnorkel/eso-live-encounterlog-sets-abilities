@@ -1,11 +1,12 @@
 """Credited DPS (src/credit.py, issue #576): what a player's buffs and
 debuffs added to the others' hits on the bosses."""
 
+import functools
 import os
 import random
 import sys
 import unittest
-from math import log
+from math import exp, log
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
@@ -29,6 +30,7 @@ from tests.unit.test_hits_before_line import (
 
 TANK, HEALER, DD, DD2 = "1", "2", "3", "4"
 BOSS = "70"
+STAFF = "166198"  # an item id of the game's
 
 
 class TestCriticalShare(unittest.TestCase):
@@ -144,6 +146,45 @@ class TestTheRules(unittest.TestCase):
         shares = share([up("Major Breach", TANK, source=pierce), up("Major Breach", TANK),
                         up("Major Breach", HEALER, source=ransack)])
         self.assertGiven(shares, Pierce_Armor=gain / 4, Major_Breach=gain / 4, Ransack=gain / 2)
+
+    def test_a_crusher_counts_by_its_casters_glyph(self):
+        infused, plain = (1000 * (1 - armour_factor(18200) / armour_factor(18200 - points)) for points in (2108, 1622))
+        for crushers, gain in (({TANK: 1622}, plain), ({TANK: 2108}, infused), ({HEALER: 1622}, infused), ({}, infused)):
+            with self.subTest(crushers):
+                shares = share([up("Crusher", TANK)], crushers=crushers)
+                self.assertGiven(shares, Crusher=gain)
+                [part] = shares.parts.values()
+                self.assertAlmostEqual(part.loss, gain)
+        # Nobody else's debuff has a value of its caster's
+        self.assertGiven(share([up("Major Breach", TANK)], crushers={TANK: 1622}), Major_Breach=1000 * (1 - 1 / BREACH))
+
+    def test_of_two_crushers_the_stronger_takes_all(self):
+        """The maintainer's choice (issue #640), though no log has two up.
+        Neither has a loss, as with any debuff that two players have up."""
+        gain = 1000 * (1 - armour_factor(18200) / armour_factor(18200 - 2108))
+        both = [up("Crusher", TANK), up("Crusher", HEALER, source=Source("Other", SET))]
+        shares = share(both, crushers={TANK: 1622, HEALER: 2108})
+        self.assertGiven(shares, Other=gain)
+        self.assertEqual([part.loss for part in shares.parts.values()], [0, 0])
+        self.assertGiven(share(both, crushers={TANK: 2108, HEALER: 1622}), Crusher=gain)
+        self.assertGiven(share(both, crushers={TANK: 2108, HEALER: 2108}), Crusher=gain / 2, Other=gain / 2)
+
+    def test_a_weaker_crusher_beside_a_stronger_one_of_nobodys_role_has_its_own_worth(self):
+        """Such as a Trial dummy's own, or a damage dealer's Infused one."""
+        both = 1000 * (1 - armour_factor(18200) / armour_factor(18200 - 2108))
+        for other in (None, DD2):
+            with self.subTest(other):
+                shares = share([up("Crusher", TANK), up("Crusher", other, source=Source("Other", SET))],
+                               crushers={TANK: 1622})
+                self.assertGiven(shares, Crusher=both * 1622 / 2108, Other=both * 486 / 2108)
+
+    def test_a_players_own_crusher_has_the_value_of_their_glyph(self):
+        """On their own hits, where it takes the place of what a tank's adds."""
+        left = 18200 - 5948
+        for points in (1622, 2108):
+            shares = share([up("Crusher", DD), up("Major Breach", TANK)], crushers={DD: points})
+            gain = log(armour_factor(left - points) / armour_factor(18200 - points))
+            self.assertAlmostEqual(shares.own[DD], 1000 * exp(-gain))
 
     def test_a_tanks_copy_goes_before_a_damage_dealers(self):
         gain = 1000 * (1 - 1 / BREACH)
@@ -320,6 +361,16 @@ class TestWhoseCopyAndFromWhat(unittest.TestCase):
         self.line(1000, "GAINED", "159288", "")
         self.assertEqual([c[3:5] for c in self.stands()],
                          [(None, "Crimson Oath's Rive"), (None, "Crusher enchantment"), (TANK, "Pierce Armor")])
+
+    def test_a_crusher_is_never_replaced(self):
+        """It runs to its end, and its id a tenth of a second longer by the
+        game's data; Major Breach is cut short by the next one."""
+        for ability_id in ("17906", "62485"):
+            self.line(1000, "GAINED", ability_id, TANK)
+            self.line(6000, "FADED", ability_id, TANK)
+            self.line(6010, "GAINED", ability_id, HEALER)
+        self.assertEqual({(c[0], c[3]) for c in self.stands() if c[-1] >= REPLACED}, {("Major Breach", TANK)})
+        self.assertGreater(credit_table.running_ms("17906"), 5000 + credit.SAME_MOMENT_MS)
 
     def test_a_buff_only_the_start_line_tells_of(self):
         """A PLAYER_INFO line names no caster. An id that only its holder
@@ -524,6 +575,13 @@ class TestTheRecord(unittest.TestCase):
             1 - armour_factor(left - 5948) / armour_factor(left - 8056)), delta=1)
         self.assertEqual(sum(s["credit"] for s in tank["sources"]), tank["credit"])
 
+    def test_a_small_groups_fight_has_the_small_groups_values(self):
+        self.hits(DD, 1000, range(10))
+        self.up("126597", HEALER)
+        for size, points in (("large", 4.3), ("small", 2.0)):
+            tab = self.fields([self.row(HEALER, "H"), self.row(DD, "D")], fight={"group_size": size})[1][HEALER]
+            self.assertAlmostEqual(tab["credit"], 10000 * (1 - 100 / (100 + points)), delta=1)
+
     def test_a_players_own_figures_are_the_pen_and_crit_tabs(self):
         self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
         self.up("61747", HEALER, DD)
@@ -560,6 +618,21 @@ class TestTheRecord(unittest.TestCase):
             {"name": "Lucent Echoes", "why": credit.NOT_SEEN}, {"name": "Elf Bane", "why": credit.LENGTHENS},
             {"name": "Nunatak", "why": credit.NOT_SEEN},
             {"name": "Nazaray", "why": credit.LENGTHENS}])
+
+    def test_torugs_pact_is_counted_in_the_crusher_it_makes_stronger(self):
+        """By the glyph's value: 3,056 for an Infused one with five pieces,
+        2,351 for a plain one."""
+        self.hits(DD, 1000, range(10))
+        rows = [self.row(TANK, "T", ["Torug's Pact"]), self.row(DD, "D")]
+        self.up("62485", TANK)
+        for name, crushers, why in (("no Crusher up", {TANK: 3056}, credit.NO_VALUE), ("up", {TANK: 3056}, credit.NOT_TOLD),
+                                    ("a plain glyph", {TANK: 2351}, credit.NOT_TOLD),
+                                    ("on the other bar", {TANK: 2108}, credit.NO_VALUE)):
+            with self.subTest(name):
+                self.assertEqual(self.fields(rows, crushers=crushers)[1][TANK]["sets"],
+                                 [{"name": "Torug's Pact", "why": why}])
+            if name == "no Crusher up":
+                self.up("17906", TANK)
 
     def test_a_worn_set_whose_buff_the_log_does_not_name_says_so(self):
         """Phoenix Moth Theurge gives an ally Minor Courage and Minor Force,
@@ -696,6 +769,24 @@ class TestInTheEngine(unittest.TestCase):
         [figures] = [p["credit"] for p in entry.players if p["unit_id"] == "1"]
         return figures
 
+    def crusher_loss(self, gear, caster=1, roles=None, more=()):
+        """What the boss's damage loses without the Crusher of *caster*, who
+        wears *gear*; the tank's own Major Breach is up as well."""
+        lines = self.boss_fight(self.effect(28500, "GAINED", 17906, _player(caster), boss()), *more)
+        info = f",PLAYER_INFO,{caster},[45549],[1],"
+        worn = [line.replace(f"{info}[],", f"{info}[{gear}],") for line in lines]
+        self.assertNotEqual(worn, lines)
+        [row] = [p["credit"] for p in self.entries(worn, roles)[0].players if p["unit_id"] == str(caster)]
+        return next(s["loss"] for s in row["sources"] if s["name"] == "Crusher enchantment")
+
+    @staticmethod
+    def staff(slot, trait):
+        return f"[{slot},{STAFF},T,16,{trait},LEGENDARY,0,REDUCE_ARMOR,T,16,LEGENDARY]"
+
+    def assertTakesOff(self, points, loss):
+        left = 18200 - 700 - 5948  # after Piercing and the tank's Major Breach
+        self.assertAlmostEqual(loss, 1000000 * (1 - armour_factor(left) / armour_factor(left - points)), delta=1)
+
     def test_a_tanks_debuffs_on_a_boss(self):
         """One by a cast, and one by the logging player's pet."""
         [entry] = self.entries(self.boss_fight())
@@ -772,6 +863,24 @@ class TestInTheEngine(unittest.TestCase):
                    for its in (lines, listed)]
         self.assertGreater(credits[0], 0)
         self.assertEqual(credits[1], 0)
+
+    def test_a_crusher_has_the_value_of_the_glyph_on_its_casters_weapon(self):
+        """A tank's or a healer's glyph on an Infused staff and on one that
+        is not, and the stronger of two."""
+        front, back = (functools.partial(self.staff, slot) for slot in ("MAIN_HAND", "BACKUP_MAIN"))
+        infused, plain = "WEAPON_INFUSED", "WEAPON_DECISIVE"
+        for gear, points in ((front(infused), 2108), (front(plain), 1622), (f"{front(plain)},{back(infused)}", 2108),
+                             (f"{front(infused)},{back(plain)}", 2108)):
+            for caster, roles in ((1, None), (3, {"1": "T", "3": "H"})):
+                with self.subTest(gear, caster=caster):
+                    self.assertTakesOff(points, self.crusher_loss(gear, caster, roles))
+
+    def test_the_glyph_of_a_bar_that_oakensoul_ring_shuts_does_not_count(self):
+        ring = "[RING1,187658,T,16,JEWELRY_ARCANE,LEGENDARY,658,INCREASE_HEALTH,T,16,LEGENDARY]"
+        gear = f"{self.staff('MAIN_HAND', 'WEAPON_DECISIVE')},{self.staff('BACKUP_MAIN', 'WEAPON_INFUSED')},{ring}"
+        self.assertTakesOff(2108, self.crusher_loss(gear))
+        with patch("esolog_tail.ESOLogAnalyzer._told_bar", return_value="front"):
+            self.assertTakesOff(1622, self.crusher_loss(gear))
 
     def test_the_role_is_the_one_the_row_shows(self):
         """A player's hits after the end can make the entry built again read
