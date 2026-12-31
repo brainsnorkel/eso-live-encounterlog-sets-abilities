@@ -1,2 +1,0 @@
-### Added
-- **An Infinite Archive fight names the Verses and Visions each player held** (#454): a line for each player under the fight's header, `Verse: Swift Gale · Visions: Focused Efforts ×2, Targeted Ire, +7 more`, as the fight began. Hover a name for what it does, or the last words for the rest; **Copy fight** names them all. Your partner's are there too, and a run that was under way when logging began has them as well
