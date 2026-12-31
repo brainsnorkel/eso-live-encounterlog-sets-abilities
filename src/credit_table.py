@@ -54,13 +54,15 @@ too, and less what only looks like the effect:
 - an id on its own caster alone that says the set or skill is in use, not
   that the buff is up (Lucent Echoes' 220061: its wearer does not get the
   critical damage; Powerful Assault's 61763, Pearlescent Ward's 171900 and
-  Calculated Defense's 263873). A start line lists it, and read as the buff
-  it took the credit for that player's hits from whoever gave them the real
-  one (issue #680);
+  Calculated Defense's 263873). A start line lists the last three, and read
+  as the buff they took the credit for that player's hits from whoever gave
+  them the real one (issue #680);
+- the caster's own buff where it is a larger one than the group gets:
+  Standard of Might's 32956 and Bright Harbinger's 266179. The factors are
+  the group's, from the hits of players who cast neither;
 - another effect of the same name: the short shield that Calculated Defense
-  gives its caster (264991), and of Standard of Might its caster's own buff,
-  which is larger and nobody else's (32956), and an effect of the standard
-  that changes no hit (32950: ×1.000 on the study's 1,643 pairs of hits);
+  gives its caster (264991), and an effect of the Dragonknight Standard that
+  changes no hit (32950: ×1.000 on the study's 1,643 pairs of hits);
 - ids of scribed skills whose name follows the script and not the effect:
   227069 is a "Magical Banner" in one log and a "Shocking Banner" in the
   next.
@@ -185,7 +187,7 @@ EFFECTS: tuple[Effect, ...] = (
     _factor("Resonating Glyphic", 1.0178, 1.0178, 200, BY_HAND, "194207"),
     _factor("Magical Banner", 1.0276, 1.0303, None, BY_HAND, "217705"),
     _factor("Shattering Banner", 1.0417, 1.0417, None, BY_HAND, "227004"),
-    _factor("Bright Harbinger", 1.0408, 1.0579, None, BY_HAND, "263672 266179"),
+    _factor("Bright Harbinger", 1.0406, 1.0566, None, BY_HAND, "263672"),
     _factor("Calculated Defense", 1.0265, 1.0301, None, BY_HAND, "268274"),
     _factor("Standard of Might", 1.0277, 1.0359, None, BY_HAND, "32948"),
     # On the target, but the study found no sum they belong to
@@ -249,7 +251,7 @@ SOURCES: dict[str, Source] = {
         "Dragonknight passive": "61799 259761", "Templar passive": "62800",
         "Nightblade passive": "61882 61898", "Sorcerer passive": "62319 62320"}),
     **_named(MASTERY, {
-        "Ink-Scribe's Verve": "263418", "Lead from the Front": "263306", "Bright Harbinger": "263672 266179",
+        "Ink-Scribe's Verve": "263418", "Lead from the Front": "263306", "Bright Harbinger": "263672",
         "Calculated Defense": "268274", "Tundra's Maw": "263825"}),
 }
 # Status effects. Each is named by its kind of damage, but for the skill that

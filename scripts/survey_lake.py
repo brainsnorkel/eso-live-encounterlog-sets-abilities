@@ -96,7 +96,8 @@ the lines in Python took 22 s with eight processes; every monster hit on a
 player with the 38 effects followed on both units, 9 s against 78. Each log has
 as many lines in the tables as in the file. For the effects on the monster the
 two agreed on every field of all 1,234,910 hits. For those on the player they
-differ in 157,425, since that scan, the paper's, ends all at a player's death.
+differ in 157,425, since that scan, the paper's until its version 0.8, ended all
+at a player's death.
 A second reading in Python of the rule above gave the same 64,059,792 rows of
 ``standings`` and 62,709,529 of ``uptimes``.
 """

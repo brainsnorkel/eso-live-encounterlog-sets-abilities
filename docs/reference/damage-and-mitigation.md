@@ -180,7 +180,7 @@ A row's part of the formula says how to read its figures:
 | Resonating Glyphic | the group | damage | ×1.0178 | ×1.0178 | 200 |
 | Magical Banner | the group | damage | ×1.0276 | ×1.0303 |  |
 | Shattering Banner | the group | damage | ×1.0417 | ×1.0417 |  |
-| Bright Harbinger | the group | damage | ×1.0408 | ×1.0579 |  |
+| Bright Harbinger | the group | damage | ×1.0406 | ×1.0566 |  |
 | Calculated Defense | the group | damage | ×1.0265 | ×1.0301 |  |
 | Standard of Might | the group | damage | ×1.0277 | ×1.0359 |  |
 | Off Balance | the enemy | damage | ×1.0383 | ×1.0118 |  |

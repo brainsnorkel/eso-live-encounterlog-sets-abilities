@@ -94,14 +94,18 @@ class TestEffects(unittest.TestCase):
 
     def test_what_only_shares_a_buffs_name_is_not_followed(self):
         """The passive of who wears the set or has the mastery, the shield of
-        Calculated Defense, and of Standard of Might its caster's own buff and
-        the effect of the standard (issue #680)."""
+        Calculated Defense, an effect of the standard, and what Standard of
+        Might and Bright Harbinger give their caster alone (issue #680). The
+        generator does not offer them again."""
+        left_out = _script("generate_effect_times").LEFT_OUT
+        self.assertTrue(left_out.isdisjoint(credit_table.followed()))
         for name, buff, others in (("Powerful Assault", "61771", {"61763"}), ("Pearlescent Ward", "172621", {"171900"}),
                                    ("Calculated Defense", "268274", {"263873", "264991"}),
-                                   ("Standard of Might", "32948", {"32950", "32956"})):
+                                   ("Standard of Might", "32948", {"32950", "32956"}),
+                                   ("Bright Harbinger", "263672", {"266179"})):
             with self.subTest(name):
                 self.assertEqual(EFFECTS[credit_table.INDEX[name]].ids, (buff,))
-                self.assertTrue(others.isdisjoint(credit_table.followed()))
+                self.assertLessEqual(others, left_out)
 
     def test_an_id_of_its_holders_alone_is_one_that_is_followed(self):
         self.assertLessEqual(credit_table.OWN_ONLY, set(credit_table.followed()))
