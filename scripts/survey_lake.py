@@ -226,12 +226,16 @@ def _pattern(folder, name: str) -> str:
     return _quoted(f"{glob.escape(Path(folder).as_posix())}/{name}")
 
 
-def _shape(line_type: str) -> str:
-    """The rows of a line type with ``g``, its fields as text."""
+def fields_of(line_type: str) -> str:
+    """SQL for the fields of ``line``, a line of that type, as text."""
     pattern, fields = SHAPES[line_type]
     names = ", ".join(_quoted(f) for f in fields)
-    return (f"(SELECT line_no, ms, regexp_extract(line, {_quoted(pattern)}, [{names}]) AS g "
-            f"FROM other WHERE line_type = '{line_type}')")
+    return f"regexp_extract(line, {_quoted(pattern)}, [{names}])"
+
+
+def _shape(line_type: str) -> str:
+    """The rows of a line type with ``g``, its fields as text."""
+    return f"(SELECT line_no, ms, {fields_of(line_type)} AS g FROM other WHERE line_type = '{line_type}')"
 
 
 def _numbers(text: str) -> str:
@@ -759,12 +763,16 @@ def _add(folder: Path, lake: Path, work: Path, workers: int, memory: str, thread
     return report
 
 
+def not_in_a_checkout(path: Path):
+    if any((parent / "src" / "esolog_tail.py").exists() for parent in (path, *path.parents)):
+        raise SystemExit(f"{path} lies in a checkout of this public project, and it would hold players' names")
+
+
 def add(folder, lake, workers: int = 1, memory: str = "2GB", threads: int = 2, say=print) -> Report:
     """Convert the logs of *folder* that *lake* does not have, by their size: a
     log only grows. One that has gone from the folder stays in the lake."""
     folder, lake = Path(folder), Path(lake).resolve()
-    if any((parent / "src" / "esolog_tail.py").exists() for parent in (lake, *lake.parents)):
-        raise SystemExit(f"{lake} lies in a checkout of this public project, and the tables hold players' names")
+    not_in_a_checkout(lake)
     lake.mkdir(parents=True, exist_ok=True)
     others = [path.name for path in lake.iterdir()
               if not path.name.startswith((".", "add.lock", "log_id=", "format-", "work-", "spill-"))]
