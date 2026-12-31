@@ -359,9 +359,9 @@ class TestDialog(_AboutCase):
         self.assertEqual(opened[4:], [LICENSE_URL])
         self.assertTrue(dialog.isVisible())
 
-    def test_the_short_address_is_under_the_name(self):
+    def test_the_home_pages_address_is_under_the_name(self):
         """Read as it is typed, and opened from the keyboard; the README and
-        the home page give the same one."""
+        the home page give the same one, and the site is built for it."""
         from gui.about import HOME_PAGE as address
         dialog = self._dialog()
         opened = []
@@ -375,6 +375,8 @@ class TestDialog(_AboutCase):
         self.assertIn(f'[{address}](https://{address}/)', README.read_text(encoding='utf-8'))
         self.assertIn(f'<a href="https://{address}/">{address}</a>',
                       HOME_PAGE.read_text(encoding='utf-8'))
+        self.assertIn(f'SITE_URL = "https://{address}/"',
+                      (README.parent / 'scripts' / 'build_site.py').read_text(encoding='utf-8'))
 
     def test_the_focus_comes_back_to_check(self):
         dialog = self._dialog()

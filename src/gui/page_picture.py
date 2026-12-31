@@ -10,7 +10,7 @@ the fight, which the window has in its picker and its fight line
 (build_render's header); the skills' names, which on screen only a hover
 gives, and what the marks on a bar mean, which only the user guide tells
 (render_build_html's picture=True); and at its foot a strip with the app's
-icon, its name and its home page's short address, which can be typed from a
+icon, its name and its home page's address, which can be typed from a
 picture.
 
 It is a page laid out for itself, since the one on screen has the window's
