@@ -405,14 +405,22 @@ def signature_faults(file: Path) -> list[str]:
             + (done.stdout.strip() or done.stderr.strip())]
 
 
-def uninstall(target: Path) -> None:
+def uninstall(target: Path) -> int:
     """Take the install out again, if the installer got far enough to
-    leave its uninstaller. The uninstall's record is gone when its process
-    returns (measured: 1.2 s)."""
+    leave its uninstaller, and return the uninstaller's status: 0 when it
+    did its work, or when there was none to run. The uninstall's record is
+    gone when its process returns (measured: 1.2 s).
+
+    The status is the only thing here that says whether the uninstaller a
+    release leaves can run at all, and a signed one needs a second file
+    beside it for its texts (SignedUninstaller in installer/esolog-gui.iss).
+    Up to 0.88.0 it was thrown away, so a release whose uninstaller could
+    not start passed this check (the review of pull request #689)."""
     uninstaller = target / UNINSTALLER
-    if uninstaller.is_file():
-        subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
-                       check=False, timeout=UNINSTALL_SECONDS)
+    if not uninstaller.is_file():
+        return 0
+    return subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+                          check=False, timeout=UNINSTALL_SECONDS).returncode
 
 
 @contextlib.contextmanager
@@ -581,8 +589,10 @@ def main(argv=None) -> int:
         if problems:
             print(_log_ends(work))
     finally:
-        uninstall(work / "app")
+        left = uninstall(work / "app")
         shutil.rmtree(work, ignore_errors=True)
+    if left:
+        problems = [*problems, f"the uninstaller ended with status {left}, not 0"]
     for problem in problems:
         print(f"FAILED {problem}")
     if problems:

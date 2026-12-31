@@ -695,14 +695,18 @@ class TestWhatItRuns(unittest.TestCase):
     def test_the_uninstaller_is_run_when_the_install_left_one(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp)
-            _nothing, run = self._run(lambda: update.uninstall(target))
+            status, run = self._run(lambda: update.uninstall(target), returncode=1)
             run.assert_not_called()
+            self.assertEqual(status, 0)
             (target / "unins000.exe").write_bytes(b"x")
-            _nothing, run = self._run(lambda: update.uninstall(target))
+            status, run = self._run(lambda: update.uninstall(target))
             command = run.call_args.args[0]
             self.assertEqual(command[0], str(target / "unins000.exe"))
             self.assertIn("/VERYSILENT", command)
             self.assertEqual(run.call_args.kwargs["timeout"], update.UNINSTALL_SECONDS)
+            self.assertEqual(status, 0)
+            status, _run = self._run(lambda: update.uninstall(target), returncode=1)
+            self.assertEqual(status, 1)
 
     def test_the_uninstaller_is_judged_as_a_releases_other_files_are(self):
         file = Path("work") / "app" / "unins000.exe"
@@ -736,12 +740,14 @@ class TestMain(unittest.TestCase):
     where the app is installed it would move that install, and its
     uninstall takes the app's autostart value with it."""
 
-    def _main(self, where=None, autostart=None, problems=(), late=None, args=(), unsigned=()):
+    def _main(self, where=None, autostart=None, problems=(), late=None, args=(), unsigned=(),
+              left=0):
         """(status, what was printed, the mocks) of a run on a machine
         with the app installed at *where* and this autostart value.
         *late*: the check is ended by this wait running out. *args*: more
         words on its command line. *unsigned*: what is wrong with the
-        uninstaller's signature."""
+        uninstaller's signature. *left*: the status the uninstaller ends
+        with."""
         out = io.StringIO()
         seen = {}
 
@@ -755,7 +761,7 @@ class TestMain(unittest.TestCase):
         with mock.patch.object(update, "installed_where", return_value=where) as asked, \
                 mock.patch.object(update, "_registry", return_value=autostart) as read, \
                 mock.patch.object(update, "check", side_effect=check) as checked, \
-                mock.patch.object(update, "uninstall") as uninstall, \
+                mock.patch.object(update, "uninstall", return_value=left) as uninstall, \
                 mock.patch.object(update, "signature_faults",
                                   return_value=list(unsigned)) as signature, \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
@@ -799,6 +805,17 @@ class TestMain(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("FAILED it has no signature", said)
         mocks["uninstall"].assert_called_once_with(mocks["work"] / "app")
+
+    def test_an_uninstaller_that_fails_fails_the_check(self):
+        """Alone, and beside what the check found."""
+        status, said, _mocks = self._main(left=1)
+        self.assertEqual(status, 1)
+        self.assertIn("FAILED the uninstaller ended with status 1, not 0", said)
+        self.assertNotIn("ok ", said)
+        status, said, _mocks = self._main(problems=("the update left 1 file",), left=3)
+        self.assertEqual(status, 1)
+        self.assertIn("FAILED the update left 1 file", said)
+        self.assertIn("FAILED the uninstaller ended with status 3, not 0", said)
 
     def test_a_pull_requests_uninstaller_need_not_be(self):
         status, said, mocks = self._main(unsigned=["it has no signature"])
