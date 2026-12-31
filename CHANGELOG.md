@@ -2,6 +2,29 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.88.0] - 2026-12-31
+
+### Added
+- **An Infinite Archive fight names the Verses and Visions each player held** (#454): a line for each player under the fight's header, `Verse: Swift Gale · Visions: Focused Efforts ×2, Targeted Ire, +7 more`, as the fight began. Hover a name for what it does, or the last words for the rest; **Copy fight** names them all. Your partner's are there too, and a run that was under way when logging began has them as well
+- **The app says when logging is off in the game** (#635): when the game has closed its log, the status bar says `Logging is off in the game since 21:14` in amber, where it stayed green for two minutes and then gave only an age. The page before the first fight says it too, with how to turn logging on, where it said "Monitoring Encounter.log" however old the log was. A log that just stopped more than half an hour ago reads `Nothing new for 34m`, and the page asks whether logging is on
+- **The first page's addresses are links** (#635): the two addons that turn logging on, the guide's First run, and Settings for the log's place. When no log is found, the page names the places it looked in
+- **The credits name the project's sponsor**: [FlatMap IT](https://flatmapit.com) sponsors ESO Log Tail's development, application signing and hosting services. It is the first line under **About… → Credits**, and is on the home page and in the README
+
+### Changed
+- **The status bar tells its states apart in words** (#635), not by the colour alone: `Logging` while the log is being written, then `Last entry`, then `Nothing new for`. A date stands only before a time of another day
+- **Credited DPS counts each buff for what it adds on average** (#640): the measured values were the middle one of many pairs of hits, and in groups of five and more up to a third too high for eleven of twenty buffs. They are now the averages of the project's paper on group buffs, so most rows for Major Courage, Major Slayer, Minor Berserk, Pearlescent Ward and the like read a little lower
+- **The Credited DPS tab's headline stands out** (#651): the overall figure is in a frame at the top of the page and in larger type, so it is the first thing seen and no longer looks like the two parts under it. The frame is the one round the Pen and crit tab's conclusion
+- **The Powerful Assault and Major Slayer rows of the buff timeline show how much of the group had the buff** (#652). The sets that give them reach six players at a time, so a row that was up nearly all fight could mean that half of the group never had it. Now the bar rises and falls with the number of players who have the buff, as Touch of Z'en's does with its stacks: a full bar is everyone, half a bar six of twelve. The label is the average over the fight, `PA:41%` `of group`, so it reads lower than before, and the copied text says `Powerful Assault:41% of group`. Hover the bar for how many had it at that moment. Everyone who was in your group during the fight counts for all of it. That now includes a player who left the group before the fight ended, for the cross-hatched rows too. Your saved rules are brought along: the two lines get the word `each`, unless you gave them another id, scope or measure. Take the word out to see how long the buff was up on anyone, as before, or add it to another group buff's line to see that one this way
+- **The app has a short address, [esologtail.com](https://esologtail.com/)**: it opens the home page. It is under the app's name in **About…**, and at the foot of a build copied with **Copy as picture**, in place of the long address
+
+### Fixed
+- **In the isometric view the ground of a boss's room is where the players stand** (#630): in 34 of the 72 rooms part of the floor was drawn too low or too high, so it did not lie right under the marks. In Vashai and S'kinrai's room it was about a metre off, in Yaseyla's and in Ryelaz and Zilyesset's over half a metre, in the others less. From above nothing was off
+- **Marks are read on the most colourful floors too** (#630): on the orange of Bahsei's floor in the dark theme, and on red patches in Ossein Cage and Lucent Citadel in the light one, some marks stood out less than they should. The strongest colours of a floor are a little weaker now
+- **Hide names empties the search** (#636): a player's name typed into **Find** stayed readable at the top of the window, and in a screenshot, after **Hide names** had turned every name on the page into blocks. The search is now emptied as the switch goes on, from the toolbar, Ctrl+H or Settings, and Ctrl+Z does not bring it back. Turning the switch off leaves a search alone
+- **Off Balance, Minor Savagery and Touch of Z'en have their right worth in Credited DPS** (#640): a healer's Off Balance counted about 30% too low in a trial and as nothing in a group of two to four, Minor Savagery for about half or less, and Touch of Z'en for more than twice too much in a small group
+- **A Crusher counts for what its caster's glyph takes off** (#640): 2,108 armor from an Infused weapon, 1,622 from any other, more with Torug's Pact. Before, every Crusher in Credited DPS counted as an Infused one
+- **Two more places of a run at Xoryn have their ground in the fight replay** (#653): the stairs the group comes down after the Orphic Shattered Shard's room, and the court it walks out into when Xoryn dies. Players stood on an empty background in both
+
 ## [0.87.0] - 2026-12-30
 
 ### Changed
