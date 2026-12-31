@@ -67,6 +67,7 @@ import resources
 import set_text
 import split_retention
 import trial_result
+import verses_visions
 import werewolf
 from unread_lines import UnreadLines, place
 from waiting_hits import FIGHT_ON_MS, GroupHit, WaitingHits, take_damage_figures
@@ -334,6 +335,10 @@ class PlayerInfo:
         # was of the fight's group all the same: 83 times in the 449 split
         # logs (December 2026). Asked anew with was_there
         self.grouped_in_fight: bool = False
+        # The Verses and Visions the fight's first PLAYER_INFO of theirs
+        # lists in the Infinite Archive (verses_visions.listed), None
+        # before one came for them in it. Asked anew with was_there
+        self.archive_picks: list[list] | None = None
 
         # Champion Points
         self.champion_points: int = 0
@@ -722,6 +727,9 @@ class CombatEncounter:
         # Whether a PLAYER_INFO came for anyone in this fight: only then does
         # its lack say that a player has left (_players_there)
         self.described: bool = False
+        # Whether those lines came in one of the Infinite Archive's side
+        # rooms, where the game takes the picks away (verses_visions)
+        self.side_room: bool = False
         # Whether who was at the fight is settled: as it is first built, and
         # for the fight built once more (_players_there)
         self.there_settled: bool = False
@@ -951,8 +959,10 @@ class CombatEncounter:
         that never ended leaves its encounter, with whom its lines
         described, in hand."""
         self.described = False
+        self.side_room = False
         for player in self.players.values():
             player.was_there = False
+            player.archive_picks = None
             player.grouped_in_fight = player.grouped
         for key, player in list(self.players.items()):
             if player.left_at is not None:
@@ -1717,6 +1727,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # The Infinite Archive run the log is in, for its fights' arc, cycle
         # and stage (archive_run, issue #454)
         self.archive_runs = archive_run.ArchiveRuns()
+        # The transformation Verses the logging player holds, which no
+        # PLAYER_INFO lists (verses_visions)
+        self.transformations = verses_visions.Transformations()
 
         # Initialize the robust log parser
         from eso_log_parser import ESOLogParser
@@ -2397,6 +2410,7 @@ class ESOLogAnalyzer(ListenerMixin):
                     meal = [a for a in player.long_term_effects if str(a) in food_ids()]
                     effects += meal
                 player.long_term_effects = effects
+                self._note_archive_picks(player, player_info)
                 self.current_encounter.seed_food(player.unit_id, meal,
                                                  kept=player.bars_withheld)
                 # Buffs on the player as combat starts, with no GAINED line
@@ -2445,6 +2459,22 @@ class ESOLogAnalyzer(ListenerMixin):
                                        else list(player_info.ability_ids))
                 )
                 
+
+    def _note_archive_picks(self, player: PlayerInfo, player_info) -> None:
+        """The Verses and Visions *player_info*, a PLAYER_INFO line, lists
+        for *player* in the Infinite Archive (verses_visions). The fight's
+        first line of theirs counts: a fight the game cut in two has a second
+        one, a stage's end can lie between them, and the fight goes by what it
+        began with."""
+        if player.archive_picks is not None or not archive_run.is_archive(self.current_zone_id):
+            return
+        enc = self.current_encounter
+        enc.side_room = verses_visions.in_side_room(self._maps[-1][1].texture if self._maps else "")
+        player.archive_picks = verses_visions.listed(
+            player_info.ability_ids, player_info.ability_levels,
+            lambda ability_id: self.ability_icons.get(ability_id, ""),
+            lambda ability_id: self.ability_cache.get(ability_id, ""),
+            self.transformations.ids() if player.is_local and not enc.side_room else ())
 
     def _handle_zone_changed(self, entry: ESOLogEntry):
         """Handle ZONE_CHANGED events to reset all known players."""
@@ -2512,6 +2542,7 @@ class ESOLogAnalyzer(ListenerMixin):
             # next fights can be another run's (archive_run). The line's
             # time is its first field (the entry's is the zone id)
             self.archive_runs.leave(casts.line_time(entry.original_line))
+            self.transformations.clear()
             # Unit ids are handed out afresh in each zone: the tracked
             # effects on hostiles and pets end here
             self.effect_tracker.zone_changed(entry.timestamp)
@@ -3327,6 +3358,7 @@ class ESOLogAnalyzer(ListenerMixin):
         # no count in it: stages can have ended that no line was written
         # for (archive_run)
         self.archive_runs.new_session()
+        self.transformations.clear()
         # Relative-ms offsets restart with each BEGIN_LOG session (the
         # entry's timestamp is the Unix time: the line's own is its first
         # field)
@@ -5777,6 +5809,11 @@ class ESOLogAnalyzer(ListenerMixin):
                 lambda ability_id: self.ability_icons.get(ability_id, ""),
                 lambda ability_id: self.ability_cache.get(ability_id, ""))]
 
+        # The Verses and Visions each player held in the Infinite Archive
+        # (verses_visions, issue #454)
+        if archive_run.is_archive(entry.zone_id):
+            entry.verses_visions = verses_visions.fight_field(there, enc.side_room)
+
         entry.trial_result = enc.trial_result
         entry.game_version = self.game_version
         entry.session_stamp = self.session_stamp
@@ -6308,6 +6345,7 @@ class ESOLogAnalyzer(ListenerMixin):
             # session's clock: a session read twice begins its run twice
             now = archive_run.begins_now(entry.fields[1], self.session_epoch_ms, entry.timestamp)
             self.archive_runs.begin(entry.fields[1], entry.timestamp, now)
+            self.transformations.clear()
 
     def _handle_endless_dungeon_stage_end(self, entry: ESOLogEntry):
         """ENDLESS_DUNGEON_STAGE_END: a stage of the run is done, which the
@@ -6325,6 +6363,7 @@ class ESOLogAnalyzer(ListenerMixin):
         #454)."""
         # ENDLESS_DUNGEON_END format: timestamp,ENDLESS_DUNGEON_END,id,durationMS,finalScore,unknownBoolean
         self.archive_runs.end(entry.timestamp)
+        self.transformations.clear()
 
     def _handle_endless_dungeon_init(self, entry: ESOLogEntry):
         """ENDLESS_DUNGEON_INIT: which run the Archive is in on entering
@@ -6332,19 +6371,26 @@ class ESOLogAnalyzer(ListenerMixin):
         does not give its place to another's fights (archive_run)."""
         # ENDLESS_DUNGEON_INIT format: timestamp,ENDLESS_DUNGEON_INIT,id,startTimeMS,unknownBoolean
         if len(entry.fields) >= 2:
+            followed = self.archive_runs.run
             self.archive_runs.init(entry.fields[1])
+            if self.archive_runs.run != followed:
+                self.transformations.clear()
 
     def _handle_endless_dungeon_buff_added(self, entry: ESOLogEntry):
-        """Handle ENDLESS_DUNGEON_BUFF_ADDED events."""
-        # For now, just log that we're processing endless dungeon buff added events
-        # In the future, this could track buff management
-        pass
+        """ENDLESS_DUNGEON_BUFF_ADDED: the logging player picked a Verse or
+        a Vision. A fight takes them from its PLAYER_INFO lines, which have
+        everybody's; a transformation is in this line alone
+        (verses_visions)."""
+        # ENDLESS_DUNGEON_BUFF_ADDED format: timestamp,ENDLESS_DUNGEON_BUFF_ADDED,id,abilityId
+        if len(entry.fields) >= 2:
+            self.transformations.added(entry.fields[1])
 
     def _handle_endless_dungeon_buff_removed(self, entry: ESOLogEntry):
-        """Handle ENDLESS_DUNGEON_BUFF_REMOVED events."""
-        # For now, just log that we're processing endless dungeon buff removed events
-        # In the future, this could track buff management
-        pass
+        """ENDLESS_DUNGEON_BUFF_REMOVED: a Verse of the logging player's
+        ended with its stage (verses_visions)."""
+        # ENDLESS_DUNGEON_BUFF_REMOVED format: timestamp,ENDLESS_DUNGEON_BUFF_REMOVED,id,abilityId
+        if len(entry.fields) >= 2:
+            self.transformations.removed(entry.fields[1])
 
 
 def find_session_start_offset(log_file: Path, end: int, lookback_bytes: int) -> Optional[int]:
