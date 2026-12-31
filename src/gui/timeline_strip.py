@@ -17,6 +17,14 @@ buff on everyone there is solid, as the hatch's meaning, not on the whole
 group, has it. paint_sparse_span says why a hatch, and not the dotted line
 it replaced.
 
+A rule that measures how much of the group had a buff (``each`` on the
+group, issue #652: Powerful Assault and Major Slayer by default) is drawn by
+height, as Touch of Z'en is by its stacks: a full bar is everyone, half a bar
+six of twelve. It is never hatched, for the height says how many the buff
+missed. Its label is the average over the fight, with "of group" beside it
+where another row has "group", and the hover says how many had it at that
+moment.
+
 A single click on a row, label or bar, opens a pop-up summing the row up
 over the whole fight: who applied the effect and who had it (issue #19,
 effect_summary). It is a transient popup (gui.popup), closed by a click
@@ -140,7 +148,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen,
 from PySide6.QtWidgets import QToolTip, QVBoxLayout, QWidget
 
 from anon_names import ANON
-from effect_rules import DOTS_CAP
+from effect_rules import DOTS_CAP, OF_GROUP
 from gui.death_render import events_from_href, events_href
 from effect_summary import matrix, summarise
 from pen_crit import CRIT_CAP
@@ -331,7 +339,7 @@ def item_pct(item) -> int:
     """The percentage of a tracked item as its text has it, so the row and the
     copied text say the same: the item's own is to the tenth, and rounding it
     again could be a point off."""
-    said = re.search(r":(\d+)%(?: on \d+ of \d+ mobs)?$", str(item.get("text") or ""))
+    said = re.search(rf":(\d+)%(?: on \d+ of \d+ mobs|{OF_GROUP})?$", str(item.get("text") or ""))
     return int(said[1]) if said else round(item.get("uptime_pct", 0))
 
 
@@ -496,19 +504,27 @@ class TimelineStrip(QWidget):
             # neither number (issue #499)
             reached = (len(receivers & self._players) if self._players is not None
                        else len(receivers))
+            # An ``each`` rule on the group: how many of how many players had
+            # it, moment by moment (issue #652)
+            players = (item.get("players") or 0) if item.get("counts") is not None else 0
             info = self._row_info[name] = {
                 "uptime_pct": pct,
                 # Expected in this group size and never up: the label is
-                # painted in red, bold
-                "missing": bool(item.get("expected")) and fight_pct == 0,
+                # painted in red, bold. A share of the group can be under
+                # half a percent with the buff up
+                "missing": bool(item.get("expected")) and fight_pct == 0 and not (players and intervals),
                 # Hatched: a group buff that reached one or two people, and
                 # when the fight's players are known, fewer than were in it
-                "sparse": (scope == "group" and kind not in ("stacks", "dots")
+                "sparse": (scope == "group" and kind not in ("stacks", "dots") and not players
                            and bool(receivers) and reached <= SPARSE_RECEIVER_LIMIT
                            and (self._players is None or reached < len(self._players))),
                 "reached": reached,
                 "label": item.get("text", name),
                 "scope": scope,
+                # The word beside the label: of a share of the group, what it
+                # is a share of
+                "word": OF_GROUP.strip() if players else scope,
+                "players": players,
                 "color_place": color_place,
                 # A stacking rule's bar is as high as its count over the
                 # whole fight's peak, where a boss rule's max_stacks is
@@ -575,8 +591,7 @@ class TimelineStrip(QWidget):
         lines = []
         for effect in self._rows:
             info = self._row_info.get(effect, {})
-            line = " ".join(part for part in (self._full_label(effect, info), info.get("scope", ""))
-                            if part)
+            line = " ".join(part for part in self._label_and_scope(effect, info) if part)
             lines.append(f"{line}, expected but not up" if info.get("missing") else line)
         return "\n".join(lines)
 
@@ -717,7 +732,7 @@ class TimelineStrip(QWidget):
             if scope_width:
                 painter.drawText(QRectF(label_width + 2, rect.top() - 1,
                                         scope_width - 4, rect.height() + 2),
-                                 Qt.AlignLeft | Qt.AlignVCenter, info.get("scope", ""))
+                                 Qt.AlignLeft | Qt.AlignVCenter, info.get("word", info.get("scope", "")))
             # The time that does not count for a boss row is drawn faded
             if "fight_pct" in info:
                 counted = self._counted_region()
@@ -901,12 +916,21 @@ class TimelineStrip(QWidget):
     def _bars(self, rect: QRectF, effect: str, info: dict):
         """Each interval of a row as (its bar in *rect*, whether it is the
         Armour row's pack reading); a stacking rule's bar is as high as its
-        count over the peak. While painting, those in what is painted: the
+        count over the peak, and a share of the group has a bar for each
+        step of how many had the buff, as high as their part of the group
+        (issue #652). While painting, those in what is painted: the
         chart's crosshair has a few pixels of the rows painted at each move,
         and a boss fight's rows have thousands of intervals."""
         stacks_max = info.get("stacks_max", 0)
         first, last = self._exposed
-        for interval in self._intervals(effect):
+        players = info.get("players", 0)
+        for start_ms, end_ms, count in self._tracked[effect]["counts"] if players else ():
+            if end_ms < first or start_ms > last:
+                continue
+            x0, x1 = self._x_for_ms(start_ms), self._x_for_ms(end_ms)
+            height = max(2.0, rect.height() * min(1.0, count / players))
+            yield QRectF(x0, rect.bottom() - height, max(1.0, x1 - x0), height), False
+        for interval in () if players else self._intervals(effect):
             if interval["end_ms"] < first or interval["start_ms"] > last:
                 continue
             x0 = self._x_for_ms(interval["start_ms"])
@@ -975,10 +999,18 @@ class TimelineStrip(QWidget):
         """A row's whole label: its rule's text."""
         return info.get("label") or effect
 
+    def _label_and_scope(self, effect: str, info: dict) -> tuple:
+        """A row's whole label and whose effect it is, which a share of the
+        group has said already: '41% of group'."""
+        return self._full_label(effect, info), "" if info.get("players") else info.get("scope", "")
+
     def _painted_label(self, effect: str, info: dict, metrics) -> str:
-        """The label as drawn: an effect with a short name by that, and
-        anything wider than the label column cut with an ellipsis."""
+        """The label as drawn: an effect with a short name by that, a share
+        of the group without the words that stand beside it, and anything
+        wider than the label column cut with an ellipsis."""
         label = self._full_label(effect, info)
+        if info.get("players") and self._columns()[1]:
+            label = label.removesuffix(OF_GROUP)
         if effect in EFFECT_SHORT:
             label = EFFECT_SHORT[effect] + label.removeprefix(effect)
         return metrics.elidedText(label, Qt.ElideRight, int(self._columns()[0] - 2 * MARGIN))
@@ -990,8 +1022,7 @@ class TimelineStrip(QWidget):
             rect = self._row_rect(row)
             band = QRectF(0, rect.top() - 1, sum(self._columns()), rect.height() + 2)
             if band.contains(pos):
-                info = self._row_info.get(effect, {})
-                return self._full_label(effect, info), info.get("scope", "")
+                return self._label_and_scope(effect, self._row_info.get(effect, {}))
         return None
 
     def _row_at(self, pos):
@@ -1026,8 +1057,9 @@ class TimelineStrip(QWidget):
             window = None
         summary = summarise(intervals, duration, stacks=stacks, window=window)
         scope = info.get("scope", "")
+        players = info.get("players")
         head = [f"<b>{escape(self._full_label(effect, info))}</b>"
-                + (f" ({escape(scope)})" if scope else "")]
+                + (f" ({escape(scope)})" if scope and not players else "")]
         up = summary["uptime_pct"]
         if info.get("each") and abs(up - info["uptime_pct"]) <= 1:
             # One boss, or as good as one: the second in which it died can
@@ -1040,6 +1072,12 @@ class TimelineStrip(QWidget):
             head.append(f"On any boss, as in the tables below: {up}% of "
                         + (f"the {_fmt_tick(counted_ms)} the group was hitting one" if window
                            else _fmt_tick(duration)))
+        elif players and intervals:
+            reached, up = self._tracked[effect]["reached"], self._on_anyone_pct(effect)
+            head.append(f"On {info['uptime_pct']}% of the {players} players on average over the "
+                        f"{_fmt_tick(duration)}")
+            head.append(f"On anyone {up}% of the time; it reached "
+                        + (f"all {players}" if reached == players else f"{reached} of the {players}"))
         elif window:
             head.append(f"Up {up}% of the {_fmt_tick(counted_ms)} the group was "
                         f"hitting the boss" + (", on any unit" if len(summary["targets"]) > 1 else ""))
@@ -1265,8 +1303,22 @@ class TimelineStrip(QWidget):
                     return None
                 hits = [iv for iv in self._intervals(effect)
                         if iv["start_ms"] <= ms <= iv["end_ms"]]
+                if self._row_info.get(effect, {}).get("players"):
+                    # As many as the row counts: where one ends, it is over
+                    hits = [iv for iv in hits if self._on_at(iv["start_ms"], iv["end_ms"], ms)]
                 return effect, ms, hits
         return None
+
+    def _on_at(self, start: int, end: int, ms: int) -> bool:
+        """Whether *ms* is in a step of a share of the group: its last
+        moment is the next one's, but at the end of the fight."""
+        return start <= ms < end or ms == end == self._duration
+
+    def _on_anyone_pct(self, effect: str) -> int:
+        """How long anyone had the buff of a share of the group, by the steps
+        its row draws, in which a refresh is no gap."""
+        return uptime_pct([{"start_ms": start, "end_ms": end}
+                           for start, end, _count in self._tracked[effect]["counts"]], self._duration)
 
     def changeEvent(self, ev):
         # A new text size: the rows, the label column and the axis are
@@ -1287,6 +1339,9 @@ class TimelineStrip(QWidget):
                 # The Armour row's label says where its estimate comes from,
                 # and the Crit damage row's what is counted in it
                 info = self._row_info.get(self._row_at(pos) or "", {})
+                if info.get("players"):
+                    text += ("<br>On average over the fight; on anyone for "
+                             f"{self._on_anyone_pct(self._row_at(pos))}% of it")
                 figure = info.get("armour") or info.get("crit")
                 if figure and figure.get("explain"):
                     text += f"<br>{escape(str(figure['explain']), quote=False)}"
@@ -1324,8 +1379,14 @@ class TimelineStrip(QWidget):
                     QToolTip.showText(ev.globalPos(), "<br>".join(lines) + CLICK_HINT, self)
                     return True
                 if hits:
+                    figure = f"uptime {info.get('uptime_pct', 0)}%"
+                    if info.get("players"):
+                        count = max((n for start, end, n in self._tracked[effect]["counts"]
+                                     if self._on_at(start, end, ms)), default=0)
+                        figure = (f"{count} of {info['players']} players &nbsp;·&nbsp; "
+                                  f"{info.get('uptime_pct', 0)}% on average")
                     lines = [f"<b>{effect}</b> ({info.get('scope', '')}) @ {_fmt_tick(ms)}"
-                             f" &nbsp;·&nbsp; uptime {info.get('uptime_pct', 0)}%"]
+                             f" &nbsp;·&nbsp; {figure}"]
                     names = self._names
                     for iv in hits:
                         who = escape(

@@ -125,8 +125,9 @@ APP_NAME = "esolog-tail"
 # Catalyst defaults to a text without them (issue #243); 7 has the
 # default Major Brittle line follow the debuff's own id (issue #421); 8 has a
 # rule for every row of the timeline, in the new default order where nobody
-# had edited the rules (issue #423)
-TRACKING_VERSION = 8
+# had edited the rules (issue #423); 9 has the Powerful Assault and Major
+# Slayer lines measure how much of the group had the buff (issue #652)
+TRACKING_VERSION = 9
 
 DEFAULTS = {
     "log_path": None,           # None -> auto-detect
@@ -522,7 +523,10 @@ class AppConfig:
         follow the debuff's own id, 145977, instead (issue #421). A text
         saved before version 8 is given the Major Berserk and Major
         Vulnerability rules, whose rows were built in, or the new defaults
-        whole if nobody had edited it (issue #423). Nothing is written back; the version is saved with the next Save, and every
+        whole if nobody had edited it (issue #423). A text saved before
+        version 9 has its Powerful Assault and Major Slayer lines measure
+        ``each``, how much of the group had the buff (issue #652). Nothing is
+        written back; the version is saved with the next Save, and every
         step is harmless to repeat.
 
         The timeline strip's old switch (experimental.buff_timeline, until

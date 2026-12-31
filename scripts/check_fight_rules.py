@@ -179,6 +179,26 @@ def uptime(fight):
             yield f"{item['name']} {shown}, by its spells {wanted:.1f}"
 
 
+@rule("a share of the group is what its steps come to")
+def share_of_group(fight):
+    """An ``each`` rule on the group (effect_rules, issue #652): the steps of
+    how many had the buff are in order, apart and in the fight, nobody is
+    counted who is not of the group, and the row's figure is their average."""
+    for item in fight["tracked"]:
+        if item.get("counts") is None or not fight["duration_s"]:
+            continue
+        last, had = 0, 0
+        for start, end, count in item["counts"]:
+            if not last <= start < end <= _fight_ms(fight) + 1:
+                yield f"{item['name']} {start} to {end} ms after {last} ms, of {_fight_ms(fight):.0f} ms"
+            if not 1 <= count <= item["reached"] <= item["players"]:
+                yield f"{item['name']} on {count}, reached {item['reached']} of {item['players']}"
+            last, had = end, had + (end - start) * count
+        wanted = 100 * had / (item["players"] * _fight_ms(fight))
+        if abs(item["uptime_pct"] - wanted) > 0.1:
+            yield f"{item['name']} {item['uptime_pct']}, by its steps {wanted:.1f}"
+
+
 @rule("the boss windows are in order, apart and in the fight")
 def boss_windows(fight):
     last = 0
