@@ -196,6 +196,7 @@ class TestStandings:
         con = made([player(5, 1), effect(10, "GAINED", 1, 1), hit(20, 1, 1, "DIED", 0), effect(30, "GAINED", 1, 1),
                     effect(35, "FADED", 1, 1)])
         assert standings(con) == [(1, 1, 10, 20, "death"), (1, 1, 30, 35, "faded")]
+        assert rows(con, "SELECT from_ms, to_ms FROM uptimes ORDER BY 1") == [(10, 20), (30, 35)]
 
     def test_a_unit_that_leaves_takes_its_effects(self, made):
         con = made([player(5, 1), monster(6, 30), effect(10, "GAINED", 30, 1), "20,UNIT_REMOVED,30",
@@ -272,6 +273,15 @@ class TestStandings:
                     "20,UNIT_REMOVED,40", effect(25, "FADED", 30, 0), effect(30, "FADED", 30, 0)])
         assert standings(con) == [(30, 0, 10, 25, "faded"), (30, 40, 11, 30, "faded")]
 
+    def test_an_end_without_a_caster_is_not_misled_by_a_number_used_again(self, made):
+        con = made([player(5, 1), monster(6, 40), effect(10, "GAINED", 1, 40), "20,UNIT_REMOVED,40", monster(22, 40, "Other"),
+                    effect(25, "FADED", 1, 0), "50,END_LOG"])
+        assert standings(con) == [(1, 40, 10, 25, "faded")]
+
+    def test_a_caster_that_is_added_after_its_effect_is_there(self, made):
+        con = made([player(5, 1), effect(10, "GAINED", 1, 40), monster(11, 40), effect(25, "FADED", 1, 0), "50,END_LOG"])
+        assert standings(con) == [(1, 40, 10, 50, "log end")]
+
     def test_the_effect_at_a_hit(self, made):
         """The join the script's docstring gives."""
         con = made([player(5, 1), monster(6, 30), hit(9, 1, 30), effect(10, "GAINED", 30, 1), hit(12, 1, 30),
@@ -330,6 +340,44 @@ class TestAdd:
         assert self.add(tmp_path)[0].converted == ["a.log"]
         assert self.files(tmp_path) == [(1, "a.log", 2)]
 
+    def test_a_log_whose_new_tables_cannot_be_put_in_place_stays_as_it_was(self, tmp_path, monkeypatch):
+        write(tmp_path / "logs", "a.log", [begin(1)])
+        self.add(tmp_path)
+        write(tmp_path / "logs", "a.log", [begin(1), player(5, 1)])
+        rename = Path.rename
+
+        def held(path, target):
+            if path.name == "log-1":
+                raise PermissionError("in use")
+            return rename(path, target)
+
+        monkeypatch.setattr(Path, "rename", held)
+        assert self.add(tmp_path)[0].failed == {"a.log": "in use"}
+        assert self.files(tmp_path) == [(1, "a.log", 1)]
+
+    def test_the_games_own_log_is_left_out(self, tmp_path):
+        """The app writes the splits beside it, unless it is told otherwise."""
+        write(tmp_path / "logs", "Encounter.log", [begin(1), player(5, 1), player(6, 2)])
+        write(tmp_path / "logs", "s-Pit.log", [begin(1), player(6, 2)])
+        report, said = self.add(tmp_path)
+        assert report.converted == ["s-Pit.log"] and "Encounter.log" in said
+
+    @pytest.mark.parametrize("name", ["work", "photos"])
+    def test_a_folder_of_other_things_is_left_alone(self, tmp_path, name):
+        write(tmp_path / "logs", "a.log", [begin()])
+        (tmp_path / "lake" / name).mkdir(parents=True)
+        (tmp_path / "lake" / name / "mine.txt").write_text("mine")
+        with pytest.raises(SystemExit, match=name):
+            self.add(tmp_path)
+        assert [str(p.relative_to(tmp_path / "lake")) for p in (tmp_path / "lake").rglob("*.*")] == [os.path.join(name, "mine.txt")]
+
+    def test_what_is_put_into_a_lake_stays(self, tmp_path):
+        write(tmp_path / "logs", "a.log", [begin()])
+        self.add(tmp_path)
+        (tmp_path / "lake" / "work").mkdir()
+        self.add(tmp_path)
+        assert sorted(p.name for p in (tmp_path / "lake").iterdir()) == ["log_id=1", "work"]
+
     def test_the_start_of_another_log_is_left_out(self, tmp_path):
         write(tmp_path / "logs", "a-1.log", [begin(1), player(5, 1)])
         self.add(tmp_path)
@@ -363,10 +411,10 @@ class TestAdd:
 
     @staticmethod
     def in_use(really, name):
-        def put_aside(home, work):
+        def put_aside(home, *more):
             if home.name == name:
                 raise PermissionError("in use")
-            return really(home, work)
+            return really(home, *more)
         return put_aside
 
     def test_a_renamed_log_takes_its_old_place(self, tmp_path):
@@ -401,6 +449,7 @@ class TestAdd:
         write(tmp_path / "logs", "b.log", [begin(1), player(5, 2), *fight])
         report, said = self.add(tmp_path)
         assert report.twice == [("a.log", "b.log", 1)] and "twice" in said
+        assert lake.main(["add", "--logs", str(tmp_path / "logs"), "--lake", str(tmp_path / "lake")]) == 1
 
     def test_brackets_in_a_name_are_only_brackets(self, tmp_path):
         folder = tmp_path / "br [1]"
@@ -447,7 +496,7 @@ class TestAdd:
         assert self.add(tmp_path)[0].converted == []
 
     @pytest.mark.parametrize("lines, reason", [
-        ([begin(version=16)], "version 16"), (["5,END_COMBAT"], "BEGIN_LOG"), ([begin(1), begin(2)], "2 sessions"),
+        ([begin(version=16)], "version 16"), (["5,END_COMBAT"], "BEGIN_LOG"), (["4,BEGIN_LOG,1,15"], "BEGIN_LOG"), ([begin(1), begin(2)], "2 sessions"),
         ([begin(), "50,BEGIN_COMBAT", "20,END_COMBAT"], "backwards"), ([begin(), hit(5, 1, 30, value="x")], "")])
     def test_a_log_it_cannot_take_fails_alone_and_loudly(self, tmp_path, lines, reason):
         write(tmp_path / "logs", "bad.log", lines)

@@ -78,10 +78,13 @@ stands: of the effects that stood by this rule, and that some PLAYER_INFO
 names, 15.0% were not on the list before the player's first death. After it
 they were 14.0%, so the rule for deaths does not leave more standing than that.
 
-Two things in the maintainer's folder would have made wrong counts in silence:
+Three things in the maintainer's folders would have made wrong counts in silence:
 
 - 22 of 454 logs were the start of another log of the same session. They are
   left out, or their fights count twice.
+- In an older copy of the folder one session lay as a single log and as a log
+  for each instance. The first of those is the single log's start, the next is
+  not: 23 fights twice. ``add`` keeps both, warns of it, and exits with 1.
 - One line stood in two pieces (see ``_process_new_lines`` in
   src/esolog_tail.py). A plain conversion made a row of empty fields of it.
 
@@ -92,8 +95,8 @@ player with the 38 effects followed on both units, 9 s against 78. Each log has
 as many lines in the tables as in the file. For the effects on the monster the
 two agreed on every field of all 1,234,910 hits. For those on the player they
 differ in 157,425, since that scan, the paper's, ends all at a player's death.
-A second reading in Python of the rule above gave the same 64 million rows of
-``standings``.
+A second reading in Python of the rule above gave the same 64,059,792 rows of
+``standings`` and 62,709,529 of ``uptimes``.
 """
 
 import argparse
@@ -102,6 +105,7 @@ import hashlib
 import os
 import shutil
 import sys
+import tempfile
 from collections import defaultdict
 from concurrent import futures
 from dataclasses import dataclass, field
@@ -113,6 +117,7 @@ import duckdb
 FORMAT = 2
 LOG_VERSION = "15"
 RESUME_MS = 1000
+GAME_LOG = "encounter.log"
 # src/death_recap.py's DEATH_RESULTS: the last is the one line of a fall
 DEATH_RESULTS = ("DIED", "DIED_XP", "KILLING_BLOW", "KILLED_BY_SUBZONE")
 
@@ -254,6 +259,8 @@ def _read_lines(con, log: Path):
                          "ORDER BY 1").fetchall()
     if not begins or begins[0][0] != 1:
         raise Refused("its first line is not a BEGIN_LOG")
+    if not con.execute("SELECT regexp_matches(line, ?) FROM raw WHERE line_no = 1", [SHAPES["BEGIN_LOG"][0]]).fetchone()[0]:
+        raise Refused("its BEGIN_LOG lacks fields")
     if len(begins) > 1:
         raise Refused(f"it holds {len(begins)} sessions: take the splits, not the game's own log")
     if begins[0][1] != LOG_VERSION:
@@ -448,12 +455,17 @@ def _write_standings(con, save, lines: int, effects: str, hits: str) -> int:
             SELECT *, lag(up, 1, false) OVER (PARTITION BY unit_id, ability_id, life ORDER BY line_no) AS stood
             FROM changes WHERE caster = 0) WHERE NOT up AND NOT stood;
 
+        -- The caster is the one that was there when the copy was last written,
+        -- or came next: its number may be another unit's by now
         INSERT INTO changes
-        SELECT n.* REPLACE (c.caster AS caster)
-        FROM unnamed n JOIN (SELECT DISTINCT unit_id, ability_id, life, caster FROM changes WHERE up AND caster <> 0) c
-          USING (unit_id, ability_id, life)
-        ASOF LEFT JOIN units u ON u.unit_id = c.caster AND n.line_no >= u.from_line
-        WHERE u.to_line IS NULL OR n.line_no >= u.to_line""")
+        WITH opened AS (SELECT * FROM changes WHERE up AND caster <> 0),
+        ends AS (SELECT n.*, c.caster AS of_caster FROM unnamed n
+                 JOIN (SELECT DISTINCT unit_id, ability_id, life, caster FROM opened) c USING (unit_id, ability_id, life))
+        SELECT n.* EXCLUDE (of_caster) REPLACE (n.of_caster AS caster)
+        FROM ends n ASOF JOIN opened o ON o.unit_id = n.unit_id AND o.ability_id = n.ability_id AND o.life = n.life
+          AND o.caster = n.of_caster AND n.line_no > o.line_no
+        ASOF LEFT JOIN units u ON u.unit_id = n.of_caster AND o.line_no < u.to_line
+        WHERE u.to_line IS NULL OR n.line_no >= u.to_line OR n.line_no < u.from_line""")
     _ended_by_death(con, "changes")
     con.execute(f"""
         CREATE TABLE standings AS {_spans('changes')};
@@ -485,14 +497,16 @@ def _write_standings(con, save, lines: int, effects: str, hits: str) -> int:
 
 
 def _joined(standings: str) -> str:
-    """The query for *standings* with the casters' copies joined."""
+    """The query for *standings* with the casters' copies joined. A death's end
+    is a line of a later millisecond, and the next copy can open at that line."""
     return f"""
         SELECT unit_id, ability_id, min(from_line) AS from_line, max(to_line) AS to_line, min(from_ms) AS from_ms,
-            arg_max(to_ms, to_line) AS to_ms, count(DISTINCT caster_unit_id)::INTEGER AS casters
-        FROM (SELECT *, sum((reach IS NULL OR from_line > reach)::INTEGER) OVER (
+            max(to_ms) AS to_ms, count(DISTINCT caster_unit_id)::INTEGER AS casters
+        FROM (SELECT *, sum((reach IS NULL OR from_line > reach OR from_ms > reach_ms)::INTEGER) OVER (
                   PARTITION BY unit_id, ability_id ORDER BY from_line ROWS UNBOUNDED PRECEDING) AS span
-              FROM (SELECT *, max(to_line) OVER (PARTITION BY unit_id, ability_id ORDER BY from_line
-                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS reach FROM {standings}))
+              FROM (SELECT *, max(to_line) OVER before AS reach, max(to_ms) OVER before AS reach_ms FROM {standings}
+                    WINDOW before AS (PARTITION BY unit_id, ability_id ORDER BY from_line
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)))
         GROUP BY unit_id, ability_id, span"""
 
 
@@ -588,11 +602,14 @@ def is_start_of(part: Path, whole: Path) -> bool:
 
 
 def choose(folder: Path):
-    """(the logs to have, {a log left out: the log it is the start of})."""
+    """(the logs to have, {a log left out: the log it is the start of}).
+
+    Not the game's own log, which lies beside its splits unless the app is told
+    otherwise: a split of a session's second dungeon is no start of it."""
     sessions = defaultdict(list)
     for log in folder.glob("*.log"):
         # -temp is the split the app is writing now
-        if not log.name.endswith("-temp.log") and log.stat().st_size:
+        if not log.name.endswith("-temp.log") and log.name.lower() != GAME_LOG and log.stat().st_size:
             with open(log, "rb") as handle:
                 sessions[handle.readline(4096)].append(log)
     logs, parts = [], {}
@@ -609,23 +626,28 @@ def choose(folder: Path):
     return sorted(logs), parts
 
 
-def _put_aside(home: Path, work: Path):
-    """Take a log's tables out of the lake, all of them or none: a rename fails
-    whole where Windows holds a file open for a query, and a delete does not."""
+def _put_aside(home: Path, work: Path, new: Path | None = None):
+    """Take a log's tables out of the lake and put *new* in their place, all of
+    it or nothing: a rename fails whole where Windows holds a file open for a
+    query, and a delete does not."""
+    old = work / f"old-{home.name}"
     if home.exists():
-        old = work / f"old-{home.name}"
-        shutil.rmtree(old, ignore_errors=True)
         home.rename(old)
-        shutil.rmtree(old, ignore_errors=True)
+    if new:
+        try:
+            new.rename(home)
+        except OSError:
+            if old.exists():
+                old.rename(home)
+            raise
+    shutil.rmtree(old, ignore_errors=True)
 
 
 def _convert_one(job):
     log, work, home, memory, threads = job
-    shutil.rmtree(work, ignore_errors=True)
     try:
         row = convert(log, work, memory, threads)
-        _put_aside(home, work.parent)
-        work.rename(home)
+        _put_aside(home, work.parent, work)
         return log.name, row, None
     except (Refused, duckdb.Error, OSError) as problem:
         shutil.rmtree(work, ignore_errors=True)
@@ -659,9 +681,12 @@ def _run(jobs, workers: int):
                 yield names[done], None, str(problem)
 
 
-def _add(folder: Path, lake: Path, workers: int, memory: str, threads: int, say) -> Report:
+def _add(folder: Path, lake: Path, work: Path, workers: int, memory: str, threads: int, say) -> Report:
     report = Report()
     logs, report.parts = choose(folder)
+    for log in folder.glob("*.log"):
+        if log.name.lower() == GAME_LOG:
+            say(f"left out: {log.name} is the game's own log, and this takes its splits")
     have = {}
     if any(lake.glob("log_id=*")):
         with _open(lake, mixed=True) as con:
@@ -684,7 +709,7 @@ def _add(folder: Path, lake: Path, workers: int, memory: str, threads: int, say)
         if row is None:
             number += 1
         n = row["log_id"] if row else number
-        jobs.append((log, lake / "work" / f"log-{n}", lake / f"log_id={n}", memory, threads))
+        jobs.append((log, work / f"log-{n}", lake / f"log_id={n}", memory, threads))
     jobs.sort(key=lambda job: -job[0].stat().st_size)
     for name, row, problem in sorted(_run(jobs, workers), key=lambda result: result[0]):
         if problem is not None:
@@ -700,19 +725,18 @@ def _add(folder: Path, lake: Path, workers: int, memory: str, threads: int, say)
         # Only once the whole is in
         if name in have and whole not in report.failed:
             try:
-                (lake / "work").mkdir(exist_ok=True)
-                _put_aside(lake / f"log_id={have[name]['log_id']}", lake / "work")
+                _put_aside(lake / f"log_id={have[name]['log_id']}", work)
             except OSError as problem:
                 report.failed[name] = str(problem)
     # Tables of two formats are no lake: a column, or a rule, is not in both
-    done = {home for log, _work, home, *_ in jobs if log.name in report.converted}
+    done = {home for log, _, home, *_ in jobs if log.name in report.converted}
     for name, row in have.items():
         home = lake / f"log_id={row['log_id']}"
         if row["format"] == FORMAT or home in done or not home.exists():
             continue
         try:
             if name in here:
-                _put_aside(home, lake / "work")
+                _put_aside(home, work)
                 continue
             old = lake / f"format-{row['format']}"
             old.mkdir(exist_ok=True)
@@ -736,12 +760,16 @@ def _add(folder: Path, lake: Path, workers: int, memory: str, threads: int, say)
 
 
 def add(folder, lake, workers: int = 1, memory: str = "2GB", threads: int = 2, say=print) -> Report:
-    """Convert the logs of *folder* that *lake* does not have as they are now.
-    A log that has gone from the folder stays in the lake."""
+    """Convert the logs of *folder* that *lake* does not have, by their size: a
+    log only grows. One that has gone from the folder stays in the lake."""
     folder, lake = Path(folder), Path(lake).resolve()
     if any((parent / "src" / "esolog_tail.py").exists() for parent in (lake, *lake.parents)):
         raise SystemExit(f"{lake} lies in a checkout of this public project, and the tables hold players' names")
     lake.mkdir(parents=True, exist_ok=True)
+    others = [path.name for path in lake.iterdir()
+              if not path.name.startswith((".", "add.lock", "log_id=", "format-", "work-", "spill-"))]
+    if others and not any(lake.glob("log_id=*")):
+        raise SystemExit(f"{lake} holds other things ({', '.join(sorted(others)[:3])}): name a new or an empty folder")
     if os.name == "posix":
         lake.chmod(0o700)
     lock = lake / "add.lock"
@@ -749,11 +777,13 @@ def add(folder, lake, workers: int = 1, memory: str = "2GB", threads: int = 2, s
         with open(lock, "x", encoding="ascii") as handle:
             handle.write(str(os.getpid()))
     except FileExistsError:
-        raise SystemExit(f"another run is at work, or one was cut off: if none is, delete {lock}") from None
+        raise SystemExit(f"another run is at work, or one was cut off: if none is, delete {lock} and any work-* "
+                         "folder beside it") from None
+    work = Path(tempfile.mkdtemp(prefix="work-", dir=lake))
     try:
-        return _add(folder, lake, workers, memory, threads, say)
+        return _add(folder, lake, work, workers, memory, threads, say)
     finally:
-        shutil.rmtree(lake / "work", ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
         lock.unlink(missing_ok=True)
 
 
@@ -773,7 +803,8 @@ def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     if args.command == "add":
-        return 1 if add(args.logs, args.lake, args.workers, args.memory).failed else 0
+        report = add(args.logs, args.lake, args.workers, args.memory)
+        return 1 if report.failed or report.twice else 0
     with connect(args.lake, args.memory) as con:
         result = con.execute(args.sql)
         print("\t".join(column[0] for column in result.description))
