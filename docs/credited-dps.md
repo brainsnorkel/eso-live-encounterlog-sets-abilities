@@ -80,7 +80,7 @@ A real hit has ten or more buffs behind it, and some come from two players at on
 
 **4. A tank's or healer's debuff keeps its credit when somebody else's takes its place.** The boss can have only one Major Breach. When a damage dealer casts theirs over the tank's, the game drops the tank's, although it would have run on. The tank keeps the credit for as long as it would have. Two tanks, or a tank and a healer, with the same debuff share its credit evenly, so casting over each other gains nothing.
 
-Crusher is different. The boss keeps the first one until its 5 seconds are over, whoever else has the glyph, so each second of it is one player's. It counts for what that player's glyph takes off: 2,108 armour from an Infused weapon, 1,622 from any other, and more with Torug's Pact. If they carry two, the stronger one counts.
+Crusher is different. The boss keeps the first one until its 5 seconds are over, whoever else has the glyph, so each second of it is one player's. It counts for what that player's glyph takes off: 2,108 armour from an Infused weapon, 1,622 from any other, and more with Torug's Pact, whose part is in the Crusher's row. If they carry two, the stronger one counts.
 
 The own hits and credit of the whole group, damage dealers included, add up to exactly the damage they dealt to the bosses. Nothing counts twice. A companion's hits, and those of a player whose build is not in the log, are left out of this: they are part of the group's boss damage, and so of the percentages, but nobody gets credit for them. The page says how much that is when it is half a percent or more. What a companion's debuffs add to the group's hits is nobody's credit either, nor is what a debuff adds when the log does not say who cast it.
 

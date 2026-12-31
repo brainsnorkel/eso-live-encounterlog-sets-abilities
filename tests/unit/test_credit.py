@@ -159,10 +159,13 @@ class TestTheRules(unittest.TestCase):
         self.assertGiven(share([up("Major Breach", TANK)], crushers={TANK: 1622}), Major_Breach=1000 * (1 - 1 / BREACH))
 
     def test_of_two_crushers_the_stronger_takes_all(self):
-        """The maintainer's choice (issue #640), though no log has two up."""
+        """The maintainer's choice (issue #640), though no log has two up.
+        Neither has a loss, as with any debuff that two players have up."""
         gain = 1000 * (1 - armour_factor(18200) / armour_factor(18200 - 2108))
         both = [up("Crusher", TANK), up("Crusher", HEALER, source=Source("Other", SET))]
-        self.assertGiven(share(both, crushers={TANK: 1622, HEALER: 2108}), Other=gain)
+        shares = share(both, crushers={TANK: 1622, HEALER: 2108})
+        self.assertGiven(shares, Other=gain)
+        self.assertEqual([part.loss for part in shares.parts.values()], [0, 0])
         self.assertGiven(share(both, crushers={TANK: 2108, HEALER: 1622}), Crusher=gain)
         self.assertGiven(share(both, crushers={TANK: 2108, HEALER: 2108}), Crusher=gain / 2, Other=gain / 2)
 
@@ -615,6 +618,21 @@ class TestTheRecord(unittest.TestCase):
             {"name": "Lucent Echoes", "why": credit.NOT_SEEN}, {"name": "Elf Bane", "why": credit.LENGTHENS},
             {"name": "Nunatak", "why": credit.NOT_SEEN},
             {"name": "Nazaray", "why": credit.LENGTHENS}])
+
+    def test_torugs_pact_is_counted_in_the_crusher_it_makes_stronger(self):
+        """By the glyph's value: 3,056 for an Infused one with five pieces,
+        2,351 for a plain one."""
+        self.hits(DD, 1000, range(10))
+        rows = [self.row(TANK, "T", ["Torug's Pact"]), self.row(DD, "D")]
+        self.up("62485", TANK)
+        for name, crushers, why in (("no Crusher up", {TANK: 3056}, credit.NO_VALUE), ("up", {TANK: 3056}, credit.NOT_TOLD),
+                                    ("a plain glyph", {TANK: 2351}, credit.NOT_TOLD),
+                                    ("on the other bar", {TANK: 2108}, credit.NO_VALUE)):
+            with self.subTest(name):
+                self.assertEqual(self.fields(rows, crushers=crushers)[1][TANK]["sets"],
+                                 [{"name": "Torug's Pact", "why": why}])
+            if name == "no Crusher up":
+                self.up("17906", TANK)
 
     def test_a_worn_set_whose_buff_the_log_does_not_name_says_so(self):
         """Phoenix Moth Theurge gives an ally Minor Courage and Minor Force,

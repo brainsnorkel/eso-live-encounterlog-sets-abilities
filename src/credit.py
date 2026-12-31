@@ -716,20 +716,21 @@ def _worn(row: dict) -> list[str]:
     return list(dict.fromkeys(map(normal_set_name, worn)))
 
 
-def _unlisted_sets(worn: Iterable[str], listed: set[str]) -> list[dict]:
+def _unlisted_sets(worn: Iterable[str], listed: set[str], stronger: bool = False) -> list[dict]:
     """The sets a player has on (*worn*) that are not among the sources
     *listed*, each with why: 'name' and 'why'. LENGTHENS: it makes others'
     effects last longer, and its part is in their rows. NOT_SEEN: what it
     gives was not up on anybody else who hit a boss, or on a boss.
     NOT_TOLD: it gives a buff or debuff counted here, and the log does not
     say when that came from the set, so its part is in the row of the skill
-    that set it off or of the effect. NO_VALUE: the table has no figure for
+    that set it off or of the effect; or it is Torug's Pact, and the player
+    has a Crusher that it makes *stronger*. NO_VALUE: the table has no figure for
     what it does, or it is its wearer's alone and in their own damage."""
     out = []
     for name in worn:
         if name not in listed:
             why = (LENGTHENS if name in LENGTHENING else NOT_SEEN if name in set_names() else
-                   NOT_TOLD if name in NOT_TOLD_APART else NO_VALUE)
+                   NOT_TOLD if name in NOT_TOLD_APART or stronger and name == "Torug's Pact" else NO_VALUE)
             out.append({"name": name, "why": why})
     return out
 
@@ -830,5 +831,7 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
     for who, its in sources.items():
         its.sort(key=lambda source: (-source["credit"], -source["covered"], source["name"]))
         out[who] = {"own": round(shares.own.get(who, 0.0)), "credit": sum(source["credit"] for source in its),
-                    "sources": its, "sets": _unlisted_sets(worn[who], {source["name"] for source in its})}
+                    "sources": its, "sets": _unlisted_sets(
+                        worn[who], {source["name"] for source in its},
+                        crushers.get(who, 0) > EFFECTS[CRUSHER].value and any("Crusher" in source["effects"] for source in its))}
     return entry, out
