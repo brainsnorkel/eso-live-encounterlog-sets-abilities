@@ -111,7 +111,7 @@ REPO = "brainsnorkel/eso-live-encounterlog-sets-abilities"
 WORKFLOW_DIR = ROOT / ".github" / "workflows"
 RELEASE_WORKFLOW = "build-installers.yml"
 # The live home page; scripts/build_site.py builds it and names the same address
-HOME_PAGE = "https://xop.co/eso-live-encounterlog-sets-abilities/"
+HOME_PAGE = "https://esologtail.com/"
 _DOWNLOAD_RE = re.compile(r"\.(?:exe|msi|zip|tar\.gz|dmg|appimage)(?:[?#]|$)", re.IGNORECASE)
 _TIMEOUT_S = 45
 YOUNG_DAYS = 7

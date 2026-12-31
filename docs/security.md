@@ -26,9 +26,9 @@ Written 2026-12-14 against `main` 536c079, which is 24 commits after v0.59.0, th
 **The accounts whose loss would change what players download:**
 
 - the GitHub account that owns the repository;
-- the accounts for the home page's domain and for the service in front of it (the page is served through Cloudflare from GitHub Pages);
-- the account for `esologtail.com`, the short address in **About…**, the README, the home page and every copied build picture: its registration, and the Cloudflare rule that redirects it to the home page. Whoever took it, or registered it after it lapsed, could show those readers a page and an installer of their own while the home page itself showed nothing wrong. A posted picture cannot be corrected, so the domain has to be renewed for good;
-- a second repository of the same GitHub account, the account's own site, which holds the domain setting and is outside this repository's rules;
+- the accounts for `esologtail.com`, the home page's domain: its registration, and Cloudflare, which holds its DNS and stands in front of GitHub Pages. **About…**, the README and every build picture copied since 0.88.0 name it. Whoever took it, or registered it after it lapsed, could show those readers a page and an installer of their own. A posted picture cannot be corrected, so the domain has to be renewed for good, with a registration that renews itself, the registrar's lock and two-factor sign-in;
+- the accounts for `xop.co`, where the home page was until it moved: old links, the pictures copied by versions up to 0.87.0 and the paper's PDF lead there, and it redirects them. Whoever took it could send those readers elsewhere while the home page itself showed nothing wrong, so it has to be kept as well;
+- a second repository of the same GitHub account, the account's own site, which holds the setting for `xop.co` and is outside this repository's rules;
 - any mailbox that receives the password resets of those accounts. It is worth as much as they are.
 
 **What a build holds.** GitHub Actions stores no key or password for this repository: the two secrets of the `release-signing` environment name the Azure app that signs, and open nothing by themselves. Each job does hold its own token for as long as it runs: the release job's can write to the repository, the Pages job's can publish the home page, and the reminder job's can write issues. The `sign-windows` job can sign any file as the maintainer's company for as long as it runs.

@@ -64,11 +64,14 @@ DEFAULT_OUT = ROOT / "_site"
 GITHUB_REPO = "brainsnorkel/eso-live-encounterlog-sets-abilities"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 RELEASES_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases?per_page=20"
-# Where GitHub serves the page: the account's user site carries the custom
-# domain xop.co, so every project site of the account lives under it, and
-# the github.io path redirects there. Absolute URLs (canonical, og:image)
-# must use this; --site-url overrides it if the site gets a domain of its own.
-SITE_URL = "https://xop.co/eso-live-encounterlog-sets-abilities/"
+# Where the page is served: the custom domain in the repository's Pages
+# settings (issue #676). It is a setting and not a CNAME file, which GitHub
+# ignores for a site that a workflow publishes. The site's first address,
+# xop.co/eso-live-encounterlog-sets-abilities/, redirects here, path and query
+# kept. Absolute URLs (canonical, og:image) must use this one; --site-url
+# overrides it. "The home page's address" in docs/development.md has the
+# settings behind it.
+SITE_URL = "https://esologtail.com/"
 
 # Placeholder name -> (asset name prefix, suffix), as src/update_check.py
 # picks the update asset for each platform

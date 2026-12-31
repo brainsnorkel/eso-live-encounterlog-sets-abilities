@@ -156,18 +156,18 @@ Each figure is an average over the fights in which the thing covered at least 10
 The values of the buffs and debuffs come from two places:
 
 - **The game's own numbers**, for everything that lowers armour, raises critical damage or makes the boss take more damage: 5,948 armour for Major Breach, 10% for Major Vulnerability. The game's damage formula says what they do to a hit.
-- **The project's own paper**, for the rest, such as Major Courage and Major Slayer: [*Which ESO PvE group buffs and debuffs add the most DPS?*](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/) (version 0.7).
+- **The project's own paper**, for the rest, such as Major Courage and Major Slayer: [*Which ESO PvE group buffs and debuffs add the most DPS?*](https://esologtail.com/research/group-buff-values/) (version 0.7).
 
-The paper took about 5 million pairs of hits from 406 encounter logs: the same skill of the same player on the same target, a few seconds apart. In about 1.4 million of them exactly one buff or debuff had come or gone in between, and the difference between the two hits is what it does ([section 3.2](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#3-2-pairs-of-hits)). The pairs also agree with the game's own numbers. What the guide above uses from the paper:
+The paper took about 5 million pairs of hits from 406 encounter logs: the same skill of the same player on the same target, a few seconds apart. In about 1.4 million of them exactly one buff or debuff had come or gone in between, and the difference between the two hits is what it does ([section 3.2](https://esologtail.com/research/group-buff-values/#3-2-pairs-of-hits)). The pairs also agree with the game's own numbers. What the guide above uses from the paper:
 
 | In this guide | In the paper |
 |---|---|
-| How much larger each buff makes a hit, on average | The column *Mean factor while up* in [Appendix A.1](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#a-1-12-player-veteran-trials), and for groups of two to four in [A.2](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#a-2-2-to-4-players-veteran-dungeons-and-arenas) |
-| That the game's own numbers hold | [Section 4.1](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#4-1-the-method-recovers-what-the-game-states) |
-| What each buff added over all the fights | [Section 4.2](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#4-2-what-each-effect-added) |
-| Why armour runs out and critical damage stops at a cap | [Section 4.3](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#4-3-why-five-pools) |
-| Which buffs and debuffs to bring first | [Section 6.1](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#6-1-the-order-by-real-world-effect-on-boss-dps) |
-| What is not certain | [Section 5.4](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#5-4-what-is-not-established) |
+| How much larger each buff makes a hit, on average | The column *Mean factor while up* in [Appendix A.1](https://esologtail.com/research/group-buff-values/#a-1-12-player-veteran-trials), and for groups of two to four in [A.2](https://esologtail.com/research/group-buff-values/#a-2-2-to-4-players-veteran-dungeons-and-arenas) |
+| That the game's own numbers hold | [Section 4.1](https://esologtail.com/research/group-buff-values/#4-1-the-method-recovers-what-the-game-states) |
+| What each buff added over all the fights | [Section 4.2](https://esologtail.com/research/group-buff-values/#4-2-what-each-effect-added) |
+| Why armour runs out and critical damage stops at a cap | [Section 4.3](https://esologtail.com/research/group-buff-values/#4-3-why-five-pools) |
+| Which buffs and debuffs to bring first | [Section 6.1](https://esologtail.com/research/group-buff-values/#6-1-the-order-by-real-world-effect-on-boss-dps) |
+| What is not certain | [Section 5.4](https://esologtail.com/research/group-buff-values/#5-4-what-is-not-established) |
 
 **The paper and the tab answer different questions.** The paper says what a buff adds in groups like yours, whoever brings it. The tab says what one player's set or skill did in one fight. So the paper is the place to plan a group, and the tab the place to look at how the plan went. If you compare the two, compare the paper's gain with the **loss**, and only where nobody else brought the same buff. The paper's gain is a share of the damage without the buff, so it reads a little higher.
 

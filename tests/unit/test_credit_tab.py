@@ -35,7 +35,7 @@ from tests.unit.test_gui import HAVE_QT, _ensure_app
 ROOT = Path(__file__).resolve().parents[2]
 GUIDE = ROOT / "docs" / "credited-dps.md"
 PAPER = ROOT / "site" / "research" / "group-buff-values" / "index.html"
-PAPER_URL = "https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/"
+PAPER_URL = "https://esologtail.com/research/group-buff-values/"
 
 
 def _source(name, kind, effects, covered, credit, loss, icon=""):
