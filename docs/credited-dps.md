@@ -22,9 +22,9 @@ In a hurry? Read [the three columns](#reading-the-list) and [what the figure can
 Click a player's name in a boss fight and open the **Credited DPS** tab (Alt+S). The top of the page reads like this:
 
 ```text
-Credited DPS 85.9k · 18.5% of the group's boss damage
-3.1k · 0.7% own hits without the others' buffs, plus 82.8k · 17.9% credit
-Over the group's 4:44 on the bosses. The player's own DPS over that time is 5.3k · 1.1%, and 2.2k of it came from the others' buffs.
+Credited DPS 82.1k · 17.7% of the group's boss damage
+3.0k · 0.7% own hits without the others' buffs, plus 79.1k · 17.1% credit
+Over the group's 4:44 on the bosses. The player's own DPS over that time is 5.3k · 1.1%, and 2.3k of it came from the others' buffs.
 ```
 
 The first line stands in a frame, with its figure in larger type: it is the one that the rest of the page explains.
