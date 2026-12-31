@@ -16,17 +16,20 @@ EFFECTS. Each effect counts in one part of the game's damage formula
   factors are the group buffs study's (version 0.7, 406 logs of 2026), the
   "mean factor while up" of its Appendix A: from pairs of hits by one player
   with one skill on one boss, the buff on one hit and not on the other, the
-  average over every hit the buff stood on. The first figure is for groups
+  average over every hit the buff stood on. (Minor Savagery or Prophecy is
+  worked out from the formula there, since no single hit shows a critical
+  chance.) The first figure is for groups
   of five and more (A.1), the second for two to four (A.2), whose players
   have less of everything; an effect too rare in small groups has one figure
   for both. They hold for the game versions 11.2 to 12.1, and a test
   compares them with the study's page in this repository.
 
-  Until version 0.87 they were the middle one of the pairs, up to a third
-  higher for eleven of the twenty. The sum multiplies every hit by them, and
-  some hits hardly answer to a buff (light attacks, a status effect's own
-  ticks, some procs: 13% of the damage in the study), which the middle pair
-  does not show (issue #640).
+  Until version 0.87 they were the middle one of the pairs, in groups of
+  five and more up to a third higher for eleven of the twenty. The sum
+  multiplies every hit by them, and some hits hardly answer to a buff (light
+  attacks, a status effect's own ticks, some procs), which the middle pair
+  does not show (issue #640). Such skills dealt 13% of what the skills with
+  a measured answer dealt under Major Courage in trials.
 
 *says* is the number the game's own text gives for the effect, and *where*
 says where this repository holds that text, so that a refresh after a

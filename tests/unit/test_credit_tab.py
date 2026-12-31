@@ -446,13 +446,19 @@ class TestTheGuide(unittest.TestCase):
                 self.assertIn(anchor, map(slug, headings), target)
 
     def test_the_value_of_a_buff_is_looked_up_where_the_paper_has_it(self):
-        """Section 4.1 has what each does to a hit; 4.2 is what each added
-        over all the fights."""
-        [row] = [line for line in self.text.splitlines() if line.startswith("| How much larger each buff makes a hit")]
-        [anchor] = re.findall(r"#([^)]+)\)", row)
-        section = re.search(rf'id="{re.escape(anchor)}".*?(?=<h[23])', PAPER.read_text(encoding="utf-8"), re.DOTALL)
-        for words in ("Major Courage", "Major Breach", "Measured on a hit"):
-            self.assertIn(words, section.group(0))
+        """Appendix A has the values the app counts with (test_credit_table),
+        section 4.1 how the pairs of hits agree with the game's numbers; 4.2
+        is what each added over all the fights."""
+        for start, words, count in (
+                ("| How much larger each buff makes a hit", ("Major Courage", "Mean factor while up"), 2),
+                ("| That the game's own numbers hold", ("Major Courage", "Major Breach", "Measured on a hit"), 1)):
+            [row] = [line for line in self.text.splitlines() if line.startswith(start)]
+            anchors = re.findall(r"#([^)]+)\)", row)
+            self.assertEqual(len(anchors), count)
+            for anchor in anchors:
+                section = re.search(rf'id="{re.escape(anchor)}".*?(?=<h[23])', PAPER.read_text(encoding="utf-8"), re.DOTALL)
+                for word in words:
+                    self.assertIn(word, section.group(0).replace("\u00a0", " "))
 
     def test_it_names_the_papers_version(self):
         [version] = set(re.findall(r"\(version ([\d.]+)\)", self.text))

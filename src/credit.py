@@ -43,11 +43,15 @@ and spell damage. A hit's gain is shared by four rules:
    running_ms from its last application), on the hits where some copy of the
    effect does stand. Two tanks or healers with one effect share it evenly.
    Crusher alone is worth more from one player than from another, by their
-   glyph. Of two of different strength the stronger takes all (issue #640),
-   but no log had two up: a Crusher keeps its place until its 5 seconds are
-   over, whoever else has the glyph. In some 3,900 changes from one caster to
+   glyph. Of two tanks' or healers' the stronger takes all (issue #640), but
+   no log had two up: a Crusher keeps its place until its 5 seconds are over,
+   whoever else has the glyph. In some 3,900 changes from one caster to
    another on 200 veteran logs, no copy ended early as the next one began,
-   the stronger glyph's no more than the weaker's.
+   the stronger glyph's no more than the weaker's. So none counts as
+   replaced: its id runs 5.1 seconds by the game's data, and the tenth over
+   would give the old one a second of the next one's. Beside a stronger one
+   that is not a tank's or healer's, such as a Trial dummy's own, theirs has
+   what their glyph takes off, and the other the rest.
 
 Whose a copy is and what it came from (standing): a pet's copy is its
 owner's. A companion's is nobody's, because its damage has a row of its own,
@@ -87,7 +91,8 @@ does not have it hit by hit:
   the credit;
 - a player's Crusher is the strongest glyph on their weapons, as in the Pen
   and crit tab (pen_crit.crusher_weapons), and an Infused one without Torug's
-  Pact, 2,108, where the log does not have their build.
+  Pact, 2,108, where the log does not have their build or shows no such
+  glyph in it.
 
 Measured against a study that did the same hit by hit, with factors that
 follow each player's own buffs: 143 veteran boss fights of 22 split logs,
@@ -99,7 +104,12 @@ same roles by 3.2% and 10.9%. With the table's values before issue #640 the
 times a trial version of this sum, with those values too, was off by 6.8% and
 24.7%, because the tracker shows a replaced copy as ended.
 
-The study is no truth in one thing: it did not read the PLAYER_INFO lines, so
+That is a check of the sum, and only in part one of the values: the study's
+factors come from the same pairs of hits as the table's.
+
+The study is no truth in two things. It counts every Crusher as 2,108, so the
+13 of its 128 rows for one that is not Infused are now 0.79 of the study's in
+the middle case, and were 1.01. And it did not read the PLAYER_INFO lines, so
 it missed that an Arcanist with Inspired Scholarship on a bar has Major
 Brutality and Sorcery at all times, and gave Igneous Weapons and Molten
 Armaments credit for those hits. Without the sources of that buff the 113
@@ -327,15 +337,20 @@ def _worth(form: tuple, attacker: str | None, first: frozenset[str], value: floa
     part = EFFECTS[effect].part
     held = tuple(thing for _caster, _gone, its in by_caster for thing in its)
     values = {caster: by_whom.get(caster, value) for caster, _gone, _its in by_caster}
-    value = max(values[caster] for caster, gone, _its in by_caster if not gone)
+    value = max(values.values())
     if attacker is not None:
         return _Worth(_slot(part, OWN), value, 0, (), held, None)
     copies = [(caster, its) for caster, _gone, its in by_caster if caster in first]
     group = FIRST if copies else REST
     copies = copies or [(caster, its) for caster, gone, its in by_caster if not gone]
     most = max(values[caster] for caster, _its in copies)
-    givers = [its for caster, its in copies if values[caster] == most]
-    given = tuple((thing, value / len(givers) / len(its)) for its in givers for thing in its)
+
+    def even(points: float, givers: list[tuple[int, ...]]) -> tuple[tuple[int, float], ...]:
+        return tuple((thing, points / len(givers) / len(its)) for its in givers for thing in its)
+
+    given = even(most, [its for caster, its in copies if values[caster] == most])
+    if most < value:  # somebody else's is stronger
+        given += even(value - most, [its for caster, _gone, its in by_caster if values[caster] == value])
     # What only one thing held up goes with it
     alone = held[0] if len(held) == 1 and by_caster[0][0] is not None else None
     return _Worth(_slot(part, group), value, _PLAIN if part == DAMAGE else 2 * part + group - 1, given, held, alone)
@@ -621,7 +636,8 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
 
     Where a copy ended as somebody else's of the same effect began on the
     unit, it is followed by a REPLACED one for the time it had left: from
-    its last application, as long as its id runs (running_ms)."""
+    its last application, as long as its id runs (running_ms). Not so a
+    Crusher, which always runs to its end."""
     ids = {at: rule.name[len(RULE_PREFIX):] for at, rule in enumerate(tracker.rules)
            if rule.name.startswith(RULE_PREFIX)}
     effect_of = meanings(game_version)
@@ -663,7 +679,7 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
             if died:
                 end = 1000 * (end // 1000 + 1)
             stands.append(Stand(effect, copy.start, end, caster, source, rank, icon))
-            if copy.end is None or died or caster is None:
+            if copy.end is None or died or caster is None or effect == CRUSHER:
                 continue
             until = copy.applied + running_ms(clock)
             if until <= copy.end + SAME_MOMENT_MS:
