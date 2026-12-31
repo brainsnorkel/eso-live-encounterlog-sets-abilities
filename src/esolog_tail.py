@@ -959,7 +959,6 @@ class CombatEncounter:
         that never ended leaves its encounter, with whom its lines
         described, in hand."""
         self.described = False
-        self.side_room = False
         for player in self.players.values():
             player.was_there = False
             player.archive_picks = None

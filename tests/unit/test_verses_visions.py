@@ -3,8 +3,13 @@ what a PLAYER_INFO line's effects say, the transformations it leaves out, the
 engine's field and the lines of the fight pane."""
 
 import html
+import os
 import re
+import tempfile
 import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from esolog_tail import ESOLogAnalyzer, FightHistory
 from fight_history import FightHistoryEntry
@@ -19,6 +24,14 @@ from verses_visions import (
     in_side_room,
     listed,
 )
+
+try:
+    from PySide6.QtWidgets import QApplication
+    HAVE_QT = True
+except ImportError:
+    HAVE_QT = False
+
+_app = None
 
 # What ABILITY_INFO gave ids that are not in the table
 ICONS = {
@@ -226,10 +239,15 @@ class TestTheEnginesField(unittest.TestCase):
                          [True, False])
         self.assertFalse(fight.verses_visions["side_room"])
 
-    def test_the_mates_line_first_in_the_log(self):
+    def test_the_mate_first_in_the_log(self):
+        # Both the unit and the PLAYER_INFO line
+        before = list(ARCHIVE)
+        mate = next(at for at, line in enumerate(before) if "UNIT_ADDED,2,PLAYER" in line)
+        before.insert(mate - 1, before.pop(mate))
+        self.assertIn("UNIT_ADDED,1,PLAYER", before[mate])
         lines = _fight(10000, {"192667": 1}, {"200020": 1})
         lines[1], lines[2] = lines[2], lines[1]
-        fight, = _fights(ARCHIVE + lines)
+        fight, = _fights(before + lines)
         self.assertEqual(list(_picks(fight)), ["@me", "@mate"])
 
     def test_no_field_outside_the_archive(self):
@@ -274,7 +292,9 @@ class TestTheEnginesField(unittest.TestCase):
                 ["20000,ENDLESS_DUNGEON_INIT,1,0,T"],
                 ["20000,ENDLESS_DUNGEON_INIT,1,1792570000000,F"],
                 _zone(20000, 1413, "Apocrypha") + _zone(21000, 1436, "Infinite Archive"),
-                [_session(20000)] + _zone(21000, 1436, "Infinite Archive")):
+                [_session(20000)] + _zone(21000, 1436, "Infinite Archive"),
+                # The session's line alone, with no zone line to clear them too
+                [_session(20000)] + _zone(21000, 1436, "Infinite Archive")[1:]):
             fight = _fights(begun + between + later)[-1]
             self.assertEqual(_picks(fight), {"@me": ["Focused Efforts"]}, between[0])
         # ... and is through an INIT that names the run followed
@@ -415,6 +435,33 @@ class TestThePanesLines(unittest.TestCase):
             self.assertNotIn("mate", shown)
         self.assertIn("@me  Verse: Swift Gale", text)
         self.assertIn("@▒▒▒▒: Visions: Focused Efforts", render_plain_text(entry, names=names))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class TestTheWindow(unittest.TestCase):
+
+    def test_the_fight_pane_gets_the_hovers(self):
+        from app_config import AppConfig
+        from gui.main_window import MainWindow
+        global _app  # kept: a freed QApplication would break the next test's windows
+        _app = app = QApplication.instance() or QApplication([])
+        fight, = _fights(ARCHIVE + _fight(10000, {"192667": 1, "200904": 2}, {"200020": 1}))
+        with tempfile.TemporaryDirectory() as tmp:
+            config = AppConfig(path=Path(tmp) / "config.json")
+            config.set("log_path", str(Path(tmp) / "Encounter.log"))
+            win = MainWindow(config)
+            try:
+                win.worker_thread.quit()
+                win.worker_thread.wait(3000)
+                app.processEvents()  # the worker's queued start-up signals
+                win._on_fight_completed(fight)
+                win.history_list.select_fight(0)
+                shown = win.fight_view._tooltips
+                for href, tip in picks_tooltips(fight).items():
+                    self.assertEqual(shown.get(href), tip)
+                self.assertIn(f"{PICK_HREF}0/0", shown)
+            finally:
+                win.close()
 
 
 if __name__ == "__main__":
