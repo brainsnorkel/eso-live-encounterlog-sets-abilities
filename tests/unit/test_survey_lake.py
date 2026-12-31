@@ -43,6 +43,11 @@ def hit(ms, source, target, result="DAMAGE", value=100, ability=9):
     return f"{ms},COMBAT_EVENT,{result},FIRE,1,{value},0,77,{ability},{source},{STATE},{target},{STATE}"
 
 
+def info(ms, unit, *effects):
+    listed = ",".join(map(str, effects))
+    return f"{ms},PLAYER_INFO,{unit},[{listed}],[{','.join('1' for _ in effects)}],[],[],[]"
+
+
 def write(folder, name, lines):
     folder.mkdir(exist_ok=True)
     path = folder / name
@@ -96,8 +101,8 @@ class TestLines:
 
     def test_an_effect_on_its_own_caster_has_no_target_fields(self, made):
         con = made([player(5, 1), effect(10, "GAINED", 1, 1)])
-        assert rows(con, "SELECT source_unit_id, target_is_source, target_unit_id, target_x FROM effect_changed") == [
-            (1, True, None, None)]
+        assert rows(con, "SELECT source_unit_id, target_is_source, target_unit_id, target_x, on_unit_id "
+                         "FROM effect_changed") == [(1, True, None, None, 1)]
 
     def test_a_line_in_two_pieces_is_kept_apart_and_counted(self, made):
         """As in a split of 13 December 2026, which the live reader of the
@@ -197,6 +202,66 @@ class TestStandings:
                     effect(25, "GAINED", 30, 1), monster(30, 30), effect(40, "FADED", 30, 1)])
         assert standings(con) == [(30, 1, 10, 20, "removed")]
 
+    def test_a_player_keeps_through_death_what_ends_later(self, made):
+        """Food and a mythic's buff outlast a death: their own FADED comes
+        minutes after it, and an UPDATED says as much."""
+        con = made([player(5, 1), effect(10, "GAINED", 1, 1), effect(11, "GAINED", 1, 1, OTHER), hit(20, 1, 1, "DIED", 0),
+                    hit(40, 1, 1, "DIED", 0), effect(90, "FADED", 1, 1), effect(91, "UPDATED", 1, 1, OTHER), "99,END_LOG"])
+        assert standings(con) == [(1, 1, 10, 90, "faded")]
+        assert standings(con, OTHER) == [(1, 1, 11, 99, "log end")]
+
+    def test_a_player_keeps_through_death_what_is_listed_after_it(self, made):
+        con = made([player(5, 1), effect(10, "GAINED", 1, 1), effect(11, "GAINED", 1, 1, OTHER), hit(20, 1, 1, "DIED", 0),
+                    info(30, 1, MAJOR), hit(40, 1, 1, "DIED", 0), "99,END_LOG"])
+        assert standings(con) == [(1, 1, 10, 40, "death")]
+        assert standings(con, OTHER) == [(1, 1, 11, 20, "death")]
+
+    def test_a_monster_keeps_nothing_through_death(self, made):
+        con = made([player(5, 1), monster(6, 30), effect(10, "GAINED", 30, 1), hit(20, 1, 30, "DIED", 0),
+                    effect(90, "FADED", 30, 1)])
+        assert standings(con) == [(30, 1, 10, 20, "death")]
+
+    def test_a_fall_is_a_death(self, made):
+        """The game writes this one line for it (src/death_recap.py, #184)."""
+        con = made([player(5, 1), effect(10, "GAINED", 1, 1), hit(20, 1, 1, "KILLED_BY_SUBZONE", 0), "99,END_LOG"])
+        assert standings(con) == [(1, 1, 10, 20, "death")]
+
+    def test_an_effect_that_only_player_info_names(self, made):
+        """Up since before the log began, so no GAINED tells of it."""
+        con = made([player(5, 1), info(10, 1, MAJOR, OTHER), info(30, 1, MAJOR), effect(50, "FADED", 1, 1), "99,END_LOG"])
+        assert standings(con) == [(1, None, 10, 50, "faded")]
+        assert standings(con, OTHER) == [(1, None, 10, 30, "not listed")]
+        assert rows(con, f"SELECT from_ms, to_ms FROM uptimes WHERE ability_id = {MAJOR}") == [(10, 50)]
+
+    def test_a_listed_effect_that_a_caster_holds_is_not_doubled(self, made):
+        con = made([player(5, 1), effect(8, "GAINED", 1, 1), info(10, 1, MAJOR), effect(20, "FADED", 1, 1),
+                    info(30, 1, MAJOR), effect(40, "GAINED", 1, 1), info(45, 1, MAJOR), effect(50, "FADED", 1, 1)])
+        assert standings(con) == [(1, 1, 8, 20, "faded"), (1, None, 30, 40, "named"), (1, 1, 40, 50, "faded")]
+        assert rows(con, "SELECT from_ms, to_ms FROM uptimes ORDER BY 1") == [(8, 20), (30, 50)]
+
+    def test_a_death_and_an_effect_only_listed(self, made):
+        con = made([player(5, 1), info(10, 1, MAJOR, OTHER), hit(20, 1, 1, "DIED", 0), info(30, 1, MAJOR),
+                    hit(40, 1, 1, "DIED", 0), effect(60, "GAINED", 1, 1), "99,END_LOG"])
+        assert standings(con) == [(1, None, 10, 40, "death"), (1, 1, 60, 99, "log end")]
+        assert standings(con, OTHER) == [(1, None, 10, 20, "death")]
+
+    @pytest.mark.parametrize("unit", [player(5, 1), monster(5, 1)])
+    def test_a_death_right_before_the_end_comes_first(self, made, unit):
+        """Whether the unit's going or the log's end is all that follows."""
+        lines = [unit, effect(10, "GAINED", 1, 1), hit(20, 1, 1, "DIED", 0)]
+        con = made([*lines, "21,UNIT_REMOVED,1", "99,END_LOG"])
+        assert rows(con, "SELECT to_line, to_ms, ended_by FROM standings") == [(5, 20, "death")]
+
+    @pytest.mark.parametrize("unit", [player(5, 1), monster(5, 1)])
+    def test_a_death_that_ends_the_log(self, made, unit):
+        con = made([unit, effect(10, "GAINED", 1, 1), hit(20, 1, 1, "DIED", 0)])
+        assert rows(con, "SELECT to_line, to_ms, ended_by FROM standings") == [(5, 20, "death")]
+
+    def test_effects_on_a_unit_never_added_are_counted(self, made):
+        con = made([player(5, 1), effect(10, "GAINED", 77, 1), effect(20, "FADED", 77, 1), effect(21, "GAINED", 1, 1)])
+        assert rows(con, "SELECT count(*) FROM standings WHERE unit_id = 77") == [(0,)]
+        assert rows(con, "SELECT unplaced_effects FROM logs") == [(2,)]
+
     def test_an_end_without_a_caster_ends_the_copies_of_casters_gone(self, made):
         con = made([player(5, 1), monster(6, 30), monster(6, 40, "Glyphic"), effect(10, "GAINED", 30, 40),
                     effect(11, "GAINED", 30, 1), "20,UNIT_REMOVED,40", effect(25, "FADED", 30, 0), "50,END_LOG"])
@@ -212,6 +277,12 @@ class TestStandings:
         con = made([player(5, 1), monster(6, 30), hit(9, 1, 30), effect(10, "GAINED", 30, 1), hit(12, 1, 30),
                     effect(20, "FADED", 30, 1), hit(22, 1, 30), effect(23, "GAINED", 30, 1, OTHER), hit(24, 1, 30)])
         assert rows(con, lake.AT_A_HIT.format(ability=MAJOR)) == [(9, False), (12, True), (22, False), (24, False)]
+
+    def test_the_effect_at_a_heal_on_oneself(self, made):
+        """Such a line has a '*' for its target."""
+        heal = f"12,COMBAT_EVENT,HEAL,MAGIC,1,100,0,77,9,1,{STATE},*"
+        con = made([player(5, 1), effect(10, "GAINED", 1, 1), heal])
+        assert rows(con, lake.AT_A_HIT.format(ability=MAJOR)) == [(12, True)]
 
 
 class TestAdd:
@@ -268,6 +339,102 @@ class TestAdd:
         assert report.parts == {"a-1.log": "a.log"} and "a-1.log" in said
         assert sorted(f for _, f, _ in self.files(tmp_path)) == ["a-same-session.log", "a.log"]
 
+    def test_the_start_stays_until_the_whole_is_in(self, tmp_path):
+        write(tmp_path / "logs", "a-1.log", [begin(1), player(5, 1)])
+        self.add(tmp_path)
+        write(tmp_path / "logs", "a.log", [begin(1), player(5, 1), "50,BEGIN_COMBAT", "20,END_COMBAT"])
+        assert list(self.add(tmp_path)[0].failed) == ["a.log"]
+        assert self.files(tmp_path) == [(1, "a-1.log", 2)]
+        write(tmp_path / "logs", "a.log", [begin(1), player(5, 1), "50,BEGIN_COMBAT", "60,END_COMBAT"])
+        self.add(tmp_path)
+        assert [f for _, f, _ in self.files(tmp_path)] == ["a.log"]
+
+    def test_a_start_that_is_in_use_does_not_stop_the_rest(self, tmp_path, monkeypatch):
+        write(tmp_path / "logs", "a-1.log", [begin(1), player(5, 1)])
+        self.add(tmp_path)
+        write(tmp_path / "logs", "a.log", [begin(1), player(5, 1), player(6, 2)])
+        write(tmp_path / "logs", "new.log", [begin(2)])
+        monkeypatch.setattr(lake, "_put_aside", self.in_use(lake._put_aside, "log_id=1"))
+        report, _ = self.add(tmp_path)
+        assert report.converted == ["a.log", "new.log"] and report.failed == {"a-1.log": "in use"}
+        monkeypatch.undo()
+        assert not self.add(tmp_path)[0].failed
+        assert [f for _, f, _ in self.files(tmp_path)] == ["a.log", "new.log"]
+
+    @staticmethod
+    def in_use(really, name):
+        def put_aside(home, work):
+            if home.name == name:
+                raise PermissionError("in use")
+            return really(home, work)
+        return put_aside
+
+    def test_a_renamed_log_takes_its_old_place(self, tmp_path):
+        """The app names a split after its zone, and may do so again later."""
+        old = write(tmp_path / "logs", "s-Pit.log", [begin(1), player(5, 1), "10,BEGIN_COMBAT", "20,END_COMBAT"])
+        write(tmp_path / "logs", "t-other.log", [begin(1), player(7, 3)])
+        self.add(tmp_path)
+        old.unlink()
+        write(tmp_path / "logs", "s-Trial.log", [begin(1), player(5, 1), "10,BEGIN_COMBAT", "20,END_COMBAT", "30,END_LOG"])
+        report, said = self.add(tmp_path)
+        assert report.converted == ["s-Trial.log"] and "s-Pit.log" in said
+        assert self.files(tmp_path) == [(1, "s-Trial.log", 5), (2, "t-other.log", 2)]
+
+    def test_tables_of_an_older_format_are_never_among_the_rest(self, tmp_path, monkeypatch):
+        """The log that has gone cannot be read again, so its tables are kept."""
+        logs = [write(tmp_path / "logs", f"{name}.log", [begin(n), player(5, 1)]) for n, name in enumerate(("a", "b", "c"))]
+        monkeypatch.setattr(lake, "FORMAT", lake.FORMAT - 1)
+        self.add(tmp_path)
+        monkeypatch.undo()
+        with pytest.raises(SystemExit, match="format"):
+            lake.connect(tmp_path / "lake")
+        logs[1].unlink()
+        write(tmp_path / "logs", "c.log", [begin(2, version=16), player(5, 1)])
+        report, said = self.add(tmp_path)
+        assert report.converted == ["a.log"] and list(report.failed) == ["c.log"] and "b.log has gone" in said
+        assert self.files(tmp_path) == [(1, "a.log", 2)]
+        assert [p.name for p in (tmp_path / "lake").glob("format-*/*")] == ["log_id=2"]
+
+    def test_a_fight_in_two_logs_is_told(self, tmp_path):
+        fight = ["10,BEGIN_COMBAT", "20,END_COMBAT"]
+        write(tmp_path / "logs", "a.log", [begin(1), player(5, 1), *fight])
+        write(tmp_path / "logs", "b.log", [begin(1), player(5, 2), *fight])
+        report, said = self.add(tmp_path)
+        assert report.twice == [("a.log", "b.log", 1)] and "twice" in said
+
+    def test_brackets_in_a_name_are_only_brackets(self, tmp_path):
+        folder = tmp_path / "br [1]"
+        folder.mkdir()
+        write(folder / "logs", "a1.log", [begin(1)])
+        write(folder / "logs", "a[1].log", [begin(2), player(5, 1)])
+        self.add(folder)
+        with lake.connect(folder / "lake") as con:
+            assert rows(con, "SELECT file, session_ms, lines FROM logs ORDER BY 1") == [("a1.log", 1, 1), ("a[1].log", 2, 2)]
+            assert rows(con, "SELECT count(*) FROM standings") == [(0,)]
+
+    def test_a_worker_that_is_killed_is_told(self, tmp_path, monkeypatch):
+        """A pool of multiprocessing waits for ever for the lost log."""
+        class Killed:
+            def __init__(self, workers):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                pass
+
+            def submit(self, work, job):
+                future = lake.futures.Future()
+                future.set_exception(lake.futures.process.BrokenProcessPool("a worker was killed"))
+                return future
+
+        write(tmp_path / "logs", "a.log", [begin(1)])
+        write(tmp_path / "logs", "b.log", [begin(2)])
+        monkeypatch.setattr(lake.futures, "ProcessPoolExecutor", Killed)
+        assert self.add(tmp_path, workers=2)[0].failed == {f: "a worker was killed" for f in ("a.log", "b.log")}
+        assert not (tmp_path / "lake" / "add.lock").exists()
+
     def test_two_whole_copies_give_one(self, tmp_path):
         write(tmp_path / "logs", "a.log", [begin(1), player(5, 1)])
         write(tmp_path / "logs", "a-1.log", [begin(1), player(5, 1)])
@@ -305,6 +472,7 @@ class TestAdd:
     @pytest.mark.skipif(os.name == "nt", reason="modes are POSIX's")
     def test_only_its_owner_can_read_it(self, tmp_path):
         write(tmp_path / "logs", "a.log", [begin()])
+        (tmp_path / "lake").mkdir(mode=0o755)
         self.add(tmp_path)
         assert (tmp_path / "lake").stat().st_mode & 0o077 == 0
 

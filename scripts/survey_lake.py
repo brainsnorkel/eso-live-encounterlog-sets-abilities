@@ -13,7 +13,9 @@ through the engine (scripts/replay_compare.py and the like).
     python scripts/survey_lake.py query --lake D:/esologs/lake "SELECT zone, count(*) FROM fights GROUP BY 1"
 
 and from a script, ``survey_lake.connect(lake)`` is a DuckDB connection with
-the tables as views. ``add`` converts the logs that are new or have grown.
+the tables as views. ``add`` converts the logs that are new or have grown. A log
+that has gone from the folder stays, and one that has a new name replaces the
+one it was.
 
 **The files hold players' names and handles**, as the logs do: the lake may
 not lie in a checkout of this project, and what a query prints may name people.
@@ -23,10 +25,12 @@ The tables. Each has ``log_id``, the number of its log in ``logs``.
 a millisecond.
 
 - ``logs``: a row a log: file, bytes, lines, session_ms (the session's start,
-  so ``session_ms + ms`` is a line's time), game_version, bad_lines.
+  so ``session_ms + ms`` is a line's time), game_version, bad_lines,
+  unplaced_effects (below).
 - ``combat_event``, ``effect_changed``, ``begin_cast``, ``end_cast``,
-  ``health_regen``: these lines, a column a field. An effect on its own
-  caster has ``target_is_source`` and no target fields, as in the log.
+  ``health_regen``: these lines, a column a field. What a unit does to itself
+  has ``target_is_source`` and no target fields, as in the log: join on
+  ``on_unit_id``, which is the target in every line.
 - ``other_lines``: every other line as text. ``bad_lines``: the lines that do
   not have their type's fields. Each line of a log is in exactly one of these
   seven tables, or the log is refused.
@@ -38,7 +42,8 @@ a millisecond.
 - ``fights``: the game's own BEGIN_COMBAT to END_COMBAT, joined when the next
   begins within a second (RESUME_MS). **Not the app's fight list**, whose
   rules are the engine's.
-- ``standings``: when each effect stood on a unit, a row for each caster's copy.
+- ``standings``: when each effect stood on a unit, a row for each caster's copy,
+  and what ended it.
 - ``uptimes``: the same with the casters' copies joined, so that a unit's rows
   of one ability never overlap.
 
@@ -48,14 +53,30 @@ To ask what stood at a hit, join each hit to the last row that began before it
 be standing. An effect of a name has several ids, so ask for each id and join
 the answers.
 
-When an effect stands: the rule the buff paper's scanner came to (issue #335).
-The game writes an effect for each unit, ability and caster. GAINED or UPDATED
-opens the copy and FADED closes it. A death closes all of a unit's effects at
-the first line of a later millisecond, since the killing hit is written after
-the DIED line. So do the unit's end, and for all but players a change of zone.
-A FADED that names caster 0 comes when the caster's own unit has gone, and
-closes the copies of that ability whose caster is no longer there. A refresh
-is written as FADED and GAINED a millisecond or two apart and gives two rows.
+When an effect stands: the rule the buff paper's scanner came to (issue #335),
+and the engine's for players (src/effect_rules.py). The game writes an effect
+for each unit, ability and caster. GAINED or UPDATED opens the copy and FADED
+closes it. So does the unit's end, and for all but players a change of zone. A
+FADED that names caster 0 comes when the caster's own unit has gone, and closes
+the copies of that ability whose caster is no longer there. A refresh is written
+as FADED and GAINED a millisecond or two apart and gives two rows.
+
+- **A death** closes all that stands on a monster, at the first line of a later
+  millisecond, since the killing hit is written after the DIED line. A player
+  keeps food, passives and more through a death, and the game writes the end of
+  most of the rest. So a player's copy ends there only if nothing later shows
+  it: no FADED or UPDATED of its own before its next GAINED, and no PLAYER_INFO
+  that lists it.
+- **An effect that only a PLAYER_INFO names** stands from that line, with no
+  caster, until a line that names the effect, a PLAYER_INFO without it, or the
+  above. It was there earlier too, but no line says since when.
+- **An effect on a unit that is not there** (no UNIT_ADDED, or after its end) is
+  in no row. ``unplaced_effects`` counts those lines: 644,898 of 177 million.
+
+A PLAYER_INFO's silence ends no caster's copy, since it does not list all that
+stands: of the effects that stood by this rule, and that some PLAYER_INFO
+names, 15.0% were not on the list before the player's first death. After it
+they were 14.0%, so the rule for deaths does not leave more standing than that.
 
 Two things in the maintainer's folder would have made wrong counts in silence:
 
@@ -65,27 +86,35 @@ Two things in the maintainer's folder would have made wrong counts in silence:
   src/esolog_tail.py). A plain conversion made a row of empty fields of it.
 
 Measured on 31 December 2026 on a Mac mini (M4), 43 GB of logs: converted in
-5 min 16 s by four workers, to 6.4 GB. Damage by ability took 0.2 s, where a
-scan of the lines in Python took 22 s with eight processes; every monster hit
-on a player with the 38 effects followed on both units, 9 s against 78. The
-two agreed on every field of all 1,234,910 hits, and on each log's lines.
+6 min by four workers, to 7.0 GB. Damage by ability took 0.2 s, where a scan of
+the lines in Python took 22 s with eight processes; every monster hit on a
+player with the 38 effects followed on both units, 9 s against 78. Each log has
+as many lines in the tables as in the file. For the effects on the monster the
+two agreed on every field of all 1,234,910 hits. For those on the player they
+differ in 157,425, since that scan, the paper's, ends all at a player's death.
+A second reading in Python of the rule above gave the same 64 million rows of
+``standings``.
 """
 
 import argparse
+import glob
+import hashlib
 import os
 import shutil
 import sys
 from collections import defaultdict
+from concurrent import futures
 from dataclasses import dataclass, field
-from multiprocessing import Pool
 from pathlib import Path
 
 import duckdb
 
 # Raise it when a table changes: every log is then converted again
-FORMAT = 1
+FORMAT = 2
 LOG_VERSION = "15"
 RESUME_MS = 1000
+# src/death_recap.py's DEATH_RESULTS: the last is the one line of a fall
+DEATH_RESULTS = ("DIED", "DIED_XP", "KILLING_BLOW", "KILLED_BY_SUBZONE")
 
 _UNIT = """
   f[{i}]::INTEGER AS {p}_unit_id,
@@ -109,7 +138,8 @@ def _target(i):
     for k in range(9, 0, -1):
         sql = sql.replace(f"f[{i}+{k}]", f"(CASE WHEN f[{i}] = '*' THEN NULL ELSE f[{i}+{k}] END)")
     return f"\n  f[{i}] = '*' AS target_is_source," + sql.replace(
-        f"f[{i}]::INTEGER", f"(CASE WHEN f[{i}] = '*' THEN NULL ELSE f[{i}] END)::INTEGER")
+        f"f[{i}]::INTEGER", f"(CASE WHEN f[{i}] = '*' THEN NULL ELSE f[{i}] END)::INTEGER") + (
+        f",\n  (CASE WHEN f[{i}] = '*' THEN f[{i} - 10] ELSE f[{i}] END)::INTEGER AS on_unit_id")
 
 
 def _whole(i, extra=0):
@@ -168,12 +198,12 @@ LINE_TABLES = [*EVENTS, "other_lines", "bad_lines"]
 TABLES = ["logs", *LINE_TABLES, "units", "unit_changes", "abilities", "player_info", "gear", "fights",
           "standings", "uptimes"]
 
-# Whether {ability}, an effect's id, stood on the unit hit at each combat line
+# Whether {ability}, an effect's id, stood on the unit each combat line is about
 AT_A_HIT = """
     SELECT h.ms, coalesce(h.line_no < u.to_line, false) AS up
     FROM combat_event h
     ASOF LEFT JOIN (SELECT * FROM uptimes WHERE ability_id = {ability}) u
-      ON u.log_id = h.log_id AND u.unit_id = h.target_unit_id AND h.line_no >= u.from_line
+      ON u.log_id = h.log_id AND u.unit_id = h.on_unit_id AND h.line_no >= u.from_line
     ORDER BY h.log_id, h.line_no"""
 
 
@@ -183,6 +213,12 @@ class Refused(Exception):
 
 def _quoted(value) -> str:
     return "'" + str(value).replace("'", "''") + "'"
+
+
+def _pattern(folder, name: str) -> str:
+    """The files *name* under *folder* for DuckDB, which reads every path as a
+    pattern: only *name* may hold one."""
+    return _quoted(f"{glob.escape(Path(folder).as_posix())}/{name}")
 
 
 def _shape(line_type: str) -> str:
@@ -213,7 +249,7 @@ def _read_lines(con, log: Path):
                     THEN TRY_CAST(split_part(line, ',', 1) AS BIGINT) END AS ms,
                split_part(line, ',', 2) AS line_type, line
         FROM read_csv(?, columns = {'line': 'VARCHAR'}, delim = chr(31), quote = '', escape = '', header = false,
-                      auto_detect = false, strict_mode = false, max_line_size = 16777216)""", [str(log)])
+                      auto_detect = false, strict_mode = false, max_line_size = 16777216)""", [glob.escape(str(log))])
     begins = con.execute("SELECT line_no, split_part(line, ',', 4) FROM raw WHERE line_type = 'BEGIN_LOG' "
                          "ORDER BY 1").fetchall()
     if not begins or begins[0][0] != 1:
@@ -330,32 +366,82 @@ def _write_shared(con, save, lines: int, last_ms: int):
         FROM fights f ASOF LEFT JOIN zones z ON f.from_line >= z.line_no ORDER BY fight""")
 
 
-def _write_standings(con, save, lines: int, effects: str, hits: str):
-    """When each effect stood on whom (the rule is in the module's docstring).
+def _ended_by_death(con, changes: str):
+    """Add to *changes* the ends that a player's deaths give and no line does.
 
-    A unit's *life* runs from its adding, or from a death, to the next death or
-    its end, and is known by the line it ends at. No copy outlasts a life, so
-    within one a copy is the lines of its unit, ability and caster in turn."""
+    The game writes most of a dying player's ends itself, keeps some effects
+    through the death, and leaves out the end of others. What comes later
+    tells them apart: a FADED or an UPDATED of the copy, or a PLAYER_INFO that
+    lists the effect, says that it still stood; a GAINED says that it did not,
+    and nothing at all is taken for the same."""
+    con.execute(f"""
+        INSERT INTO {changes}
+        WITH turns AS (
+            SELECT *, coalesce(lead(line_no) OVER copy, life) AS until, lead(change) OVER copy AS next_change
+            FROM {changes} WHERE player
+            WINDOW copy AS (PARTITION BY unit_id, ability_id, caster, life ORDER BY line_no)),
+        untold AS (
+            SELECT t.*, greatest(t.line_no, l.line_no) AS seen
+            FROM (SELECT * FROM turns WHERE up AND coalesce(next_change NOT IN ('FADED', 'UPDATED', 'LISTED'), true)) t
+            ASOF LEFT JOIN listed l ON l.unit_id = t.unit_id AND l.ability_id = t.ability_id AND t.until > l.line_no)
+        SELECT d.close_line, d.ms, t.unit_id, t.ability_id, t.caster, 'DEATH', false, t.player, t.life, t.life_ms,
+            t.life_ends
+        FROM untold t ASOF JOIN deaths d ON d.unit_id = t.unit_id AND t.seen < d.close_line
+        WHERE d.close_line <= t.until""")
+
+
+def _spans(changes: str) -> str:
+    """The query for each time a copy stood, from its first line that says it
+    is up to the next that says it is not."""
+    return f"""
+        WITH turns AS (
+            SELECT * FROM (SELECT *, lag(up, 1, false) OVER copy AS stood FROM {changes}
+                           WINDOW copy AS (PARTITION BY unit_id, ability_id, caster, life ORDER BY line_no, ms, up))
+            WHERE up <> stood),
+        spans AS (
+            SELECT *, lead(line_no) OVER copy AS off_line, lead(ms) OVER copy AS off_ms, lead(change) OVER copy AS off
+            FROM turns WINDOW copy AS (PARTITION BY unit_id, ability_id, caster, life ORDER BY line_no, ms, up))
+        SELECT unit_id, ability_id, nullif(caster, -1) AS caster_unit_id, line_no::INTEGER AS from_line,
+            coalesce(off_line, life)::INTEGER AS to_line, ms::INTEGER AS from_ms,
+            coalesce(off_ms, life_ms)::INTEGER AS to_ms,
+            CASE off WHEN 'FADED' THEN 'faded' WHEN 'DEATH' THEN 'death' WHEN 'NOT LISTED' THEN 'not listed'
+              WHEN 'GAINED' THEN 'named' WHEN 'UPDATED' THEN 'named' ELSE life_ends END AS ended_by
+        FROM spans WHERE up"""
+
+
+def _write_standings(con, save, lines: int, effects: str, hits: str) -> int:
+    """When each effect stood on whom (the rule is in the module's docstring).
+    Returns how many EFFECT_CHANGED lines are on a unit that is not there.
+
+    A unit's *life* runs from its adding to its end, and for all but players a
+    death ends one too. It is known by the line it ends at. No copy outlasts a
+    life, so within one a copy is the lines of its unit, ability and caster in
+    turn. Caster -1 stands for what only a PLAYER_INFO names."""
+    died = ", ".join(f"'{result}'" for result in DEATH_RESULTS)
     con.execute(f"""
         CREATE TABLE deaths AS
-        WITH died AS (
-            SELECT DISTINCT CASE WHEN target_is_source THEN source_unit_id ELSE target_unit_id END AS unit_id, ms
-            FROM {hits} WHERE action_result IN ('DIED', 'DIED_XP', 'KILLING_BLOW')),
+        WITH died AS (SELECT DISTINCT on_unit_id AS unit_id, ms FROM {hits} WHERE action_result IN ({died})),
         times AS (SELECT ms, min(line_no) AS line_no FROM raw WHERE ms IS NOT NULL GROUP BY 1)
         SELECT d.unit_id, d.ms, coalesce(t.line_no, {lines + 1}) AS close_line
         FROM died d ASOF LEFT JOIN times t ON d.ms < t.ms;
 
+        CREATE TABLE infos AS SELECT line_no, ms, g.unit_id::INTEGER AS unit_id, {_numbers('g.effects')} AS effects
+        FROM {_shape('PLAYER_INFO')};
+        CREATE TABLE listed AS SELECT DISTINCT line_no, ms, unit_id, unnest(effects) AS ability_id FROM infos;
+
         CREATE TABLE changes AS
-        SELECT e.line_no, e.ms, e.unit_id, e.ability_id, e.caster, e.up,
-            CASE WHEN d.close_line < u.to_line THEN d.close_line ELSE u.to_line END AS life,
-            CASE WHEN d.close_line < u.to_line THEN d.ms ELSE u.to_ms END AS life_ms,
-            CASE WHEN d.close_line < u.to_line THEN 'death' ELSE u.ended_by END AS life_ends
-        FROM (SELECT line_no, ms, CASE WHEN target_is_source THEN source_unit_id ELSE target_unit_id END AS unit_id,
-                ability_id, source_unit_id AS caster, change_type <> 'FADED' AS up FROM {effects}) e
+        SELECT e.line_no, e.ms, e.unit_id, e.ability_id, e.caster, e.change, e.change <> 'FADED' AS up,
+            u.unit_type = 'PLAYER' AS player,
+            CASE WHEN NOT player AND d.close_line <= u.to_line THEN d.close_line ELSE u.to_line END AS life,
+            CASE WHEN NOT player AND d.close_line <= u.to_line THEN d.ms ELSE u.to_ms END AS life_ms,
+            CASE WHEN NOT player AND d.close_line <= u.to_line THEN 'death' ELSE u.ended_by END AS life_ends
+        FROM (SELECT line_no, ms, on_unit_id AS unit_id, ability_id, source_unit_id AS caster, change_type AS change
+              FROM {effects}) e
         ASOF JOIN units u ON u.unit_id = e.unit_id AND e.line_no >= u.from_line
         ASOF LEFT JOIN deaths d ON d.unit_id = e.unit_id AND e.line_no < d.close_line
-        WHERE e.line_no < u.to_line;
-
+        WHERE e.line_no < u.to_line""")
+    lost = con.execute(f"SELECT (SELECT count(*) FROM {effects}) - (SELECT count(*) FROM changes)").fetchone()[0]
+    con.execute("""
         -- A FADED of caster 0 that ends no copy of caster 0's own
         CREATE TABLE unnamed AS
         SELECT * EXCLUDE (stood) FROM (
@@ -363,36 +449,51 @@ def _write_standings(con, save, lines: int, effects: str, hits: str):
             FROM changes WHERE caster = 0) WHERE NOT up AND NOT stood;
 
         INSERT INTO changes
-        SELECT n.line_no, n.ms, n.unit_id, n.ability_id, c.caster, false, n.life, n.life_ms, n.life_ends
+        SELECT n.* REPLACE (c.caster AS caster)
         FROM unnamed n JOIN (SELECT DISTINCT unit_id, ability_id, life, caster FROM changes WHERE up AND caster <> 0) c
           USING (unit_id, ability_id, life)
         ASOF LEFT JOIN units u ON u.unit_id = c.caster AND n.line_no >= u.from_line
-        WHERE u.to_line IS NULL OR n.line_no >= u.to_line;
+        WHERE u.to_line IS NULL OR n.line_no >= u.to_line""")
+    _ended_by_death(con, "changes")
+    con.execute(f"""
+        CREATE TABLE standings AS {_spans('changes')};
 
-        CREATE TABLE standings AS
-        WITH turns AS (
-            SELECT * FROM (SELECT *, lag(up, 1, false) OVER copy AS stood FROM changes
-                           WINDOW copy AS (PARTITION BY unit_id, ability_id, caster, life ORDER BY line_no))
-            WHERE up <> stood),
-        spans AS (
-            SELECT *, lead(line_no) OVER copy AS off_line, lead(ms) OVER copy AS off_ms FROM turns
-            WINDOW copy AS (PARTITION BY unit_id, ability_id, caster, life ORDER BY line_no))
-        SELECT unit_id, ability_id, caster AS caster_unit_id, line_no::INTEGER AS from_line,
-            coalesce(off_line, life)::INTEGER AS to_line, ms::INTEGER AS from_ms,
-            coalesce(off_ms, life_ms)::INTEGER AS to_ms,
-            CASE WHEN off_line IS NULL THEN life_ends ELSE 'faded' END AS ended_by
-        FROM spans WHERE up""")
+        -- What a PLAYER_INFO lists and no caster's copy accounts for
+        CREATE TABLE bare AS
+        WITH held AS ({_joined('standings')})
+        SELECT l.line_no, l.ms, l.unit_id, l.ability_id, u.to_line AS life, u.to_ms AS life_ms, u.ended_by AS life_ends
+        FROM listed l ASOF JOIN units u ON u.unit_id = l.unit_id AND l.line_no >= u.from_line
+        ASOF LEFT JOIN held h ON h.unit_id = l.unit_id AND h.ability_id = l.ability_id AND l.line_no >= h.from_line
+        WHERE l.line_no < u.to_line AND (h.to_line IS NULL OR l.line_no >= h.to_line);
+
+        CREATE TABLE nameless AS
+        WITH kinds AS (SELECT DISTINCT unit_id, ability_id, life, life_ms, life_ends FROM bare)
+        SELECT line_no, ms, unit_id, ability_id, -1 AS caster, 'LISTED' AS change, true AS up, true AS player,
+            life, life_ms, life_ends FROM bare
+        UNION ALL
+        SELECT DISTINCT c.line_no, c.ms, c.unit_id, c.ability_id, -1, c.change, false, true, c.life, c.life_ms, c.life_ends
+        FROM changes c SEMI JOIN kinds USING (unit_id, ability_id, life) WHERE c.change <> 'DEATH'
+        UNION ALL
+        SELECT i.line_no, i.ms, k.unit_id, k.ability_id, -1, 'NOT LISTED', false, true, k.life, k.life_ms, k.life_ends
+        FROM infos i JOIN kinds k ON k.unit_id = i.unit_id AND i.line_no < k.life
+        WHERE NOT list_contains(i.effects, k.ability_id)""")
+    _ended_by_death(con, "nameless")
+    con.execute(f"INSERT INTO standings {_spans('nameless')}")
     save("standings", "SELECT * FROM standings ORDER BY from_line")
-    save("uptimes", """
-        WITH reached AS (
-            SELECT *, max(to_line) OVER (PARTITION BY unit_id, ability_id ORDER BY from_line
-                                         ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS reach FROM standings),
-        counted AS (
-            SELECT *, sum((reach IS NULL OR from_line > reach)::INTEGER)
-                OVER (PARTITION BY unit_id, ability_id ORDER BY from_line ROWS UNBOUNDED PRECEDING) AS span FROM reached)
+    save("uptimes", f"{_joined('standings')} ORDER BY from_line")
+    return lost
+
+
+def _joined(standings: str) -> str:
+    """The query for *standings* with the casters' copies joined."""
+    return f"""
         SELECT unit_id, ability_id, min(from_line) AS from_line, max(to_line) AS to_line, min(from_ms) AS from_ms,
             arg_max(to_ms, to_line) AS to_ms, count(DISTINCT caster_unit_id)::INTEGER AS casters
-        FROM counted GROUP BY unit_id, ability_id, span ORDER BY from_line""")
+        FROM (SELECT *, sum((reach IS NULL OR from_line > reach)::INTEGER) OVER (
+                  PARTITION BY unit_id, ability_id ORDER BY from_line ROWS UNBOUNDED PRECEDING) AS span
+              FROM (SELECT *, max(to_line) OVER (PARTITION BY unit_id, ability_id ORDER BY from_line
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS reach FROM {standings}))
+        GROUP BY unit_id, ability_id, span"""
 
 
 def convert(log: Path, out: Path, memory: str = "2GB", threads: int = 2) -> dict:
@@ -404,29 +505,54 @@ def convert(log: Path, out: Path, memory: str = "2GB", threads: int = 2) -> dict
                     "SET enable_progress_bar = false")
 
         def path(table):
-            return _quoted((out / f"{table}.parquet").as_posix())
+            return _pattern(out, f"{table}.parquet")
 
         def save(table, sql):
-            return con.execute(f"COPY ({sql}) TO {path(table)} (FORMAT parquet, COMPRESSION zstd)").fetchone()[0]
+            file = _quoted((out / f"{table}.parquet").as_posix())
+            return con.execute(f"COPY ({sql}) TO {file} (FORMAT parquet, COMPRESSION zstd)").fetchone()[0]
 
         size = log.stat().st_size
+        digest = sha256(log, size)
         _read_lines(con, log)
         lines, last_ms = con.execute("SELECT count(*), max(ms) FROM raw").fetchone()
         _write_lines(con, save)
         _write_shared(con, save, lines, last_ms)
-        _write_standings(con, save, lines, f"read_parquet({path('effect_changed')})",
-                         f"read_parquet({path('combat_event')})")
+        lost = _write_standings(con, save, lines, f"read_parquet({path('effect_changed')})",
+                                f"read_parquet({path('combat_event')})")
         save("logs", f"""
-            SELECT {_quoted(log.name)} AS file, {size}::BIGINT AS bytes, {lines}::INTEGER AS lines,
+            SELECT {_quoted(log.name)} AS file, {size}::BIGINT AS bytes, '{digest}' AS sha256, {lines}::INTEGER AS lines,
                 g.session_ms::BIGINT AS session_ms, {last_ms}::INTEGER AS last_ms, g.realm AS realm,
                 g.language AS language, g.game_version AS game_version,
                 (SELECT count(*) FROM bad)::INTEGER AS bad_lines,
                 (SELECT coalesce(list(DISTINCT line_type ORDER BY line_type), []) FROM other
                  WHERE line_type NOT IN ({', '.join(_quoted(t) for t in sorted(KNOWN))})) AS unknown_types,
-                {FORMAT} AS format FROM {_shape('BEGIN_LOG')}""")
+                {lost}::INTEGER AS unplaced_effects, {FORMAT} AS format FROM {_shape('BEGIN_LOG')}""")
         row = con.execute(f"SELECT lines, bad_lines, unknown_types FROM read_parquet({path('logs')})").fetchone()
     shutil.rmtree(out / "spill", ignore_errors=True)
     return dict(zip(("lines", "bad_lines", "unknown_types"), row))
+
+
+def sha256(log: Path, size: int) -> str:
+    """Of the first *size* bytes."""
+    digest, left = hashlib.sha256(), size
+    with open(log, "rb") as handle:
+        while left > 0 and (block := handle.read(min(left, 1 << 20))):
+            digest.update(block)
+            left -= len(block)
+    return digest.hexdigest()
+
+
+def _open(lake: Path, memory: str = "2GB", threads: int = 4, mixed: bool = False):
+    con = duckdb.connect()
+    # DuckDB makes the folder a large query spills to, but none above it
+    con.execute(f"SET threads = {int(threads)}; SET memory_limit = {_quoted(memory)}; "
+                f"SET temp_directory = {_quoted(lake / f'spill-{os.getpid()}')}; "
+                "SET enable_progress_bar = false")
+    for table in TABLES:
+        files = _pattern(lake, f"log_id=*/{table}.parquet")
+        con.execute(f"CREATE VIEW {table} AS SELECT * FROM read_parquet({files}, hive_partitioning = true, "
+                    f"hive_types = {{'log_id': INTEGER}}, union_by_name = {mixed})")
+    return con
 
 
 def connect(lake, memory: str = "2GB", threads: int = 4):
@@ -434,15 +560,11 @@ def connect(lake, memory: str = "2GB", threads: int = 4):
     lake = Path(lake)
     if not any(lake.glob("log_id=*")):
         raise SystemExit(f"{lake} holds no logs: run `add` first")
-    con = duckdb.connect()
-    # DuckDB makes the folder a large query spills to, but none above it
-    con.execute(f"SET threads = {int(threads)}; SET memory_limit = {_quoted(memory)}; "
-                f"SET temp_directory = {_quoted(lake / f'spill-{os.getpid()}')}; "
-                "SET enable_progress_bar = false")
-    for table in TABLES:
-        files = _quoted((lake / "log_id=*" / f"{table}.parquet").as_posix())
-        con.execute(f"CREATE VIEW {table} AS SELECT * FROM read_parquet({files}, hive_partitioning = true, "
-                    "hive_types = {'log_id': INTEGER})")
+    con = _open(lake, memory, threads)
+    formats = [value for value, in con.execute("SELECT DISTINCT format FROM logs ORDER BY 1").fetchall()]
+    if formats != [FORMAT]:
+        con.close()
+        raise SystemExit(f"{lake} holds tables of format {formats}, and this reads {FORMAT}: run `add` first")
     return con
 
 
@@ -451,6 +573,7 @@ class Report:
     converted: list = field(default_factory=list)
     parts: dict = field(default_factory=dict)       # a log left out -> the log it is the start of
     failed: dict = field(default_factory=dict)      # a log -> why
+    twice: list = field(default_factory=list)       # (a log, another, how many fights are in both)
 
 
 def is_start_of(part: Path, whole: Path) -> bool:
@@ -509,13 +632,118 @@ def _convert_one(job):
         return log.name, None, str(problem).strip().splitlines()[0]
 
 
+def _former(log: Path, gone: dict):
+    """The name in *gone*, the lake's logs whose files are no more, that *log*
+    had before: the same bytes, and perhaps more after them. The app names a
+    split after its zone, and names it again when it knows better."""
+    with open(log, "rb") as handle:
+        session = handle.readline(4096).split(b",")[2:3]
+    same = [name for name, row in gone.items()
+            if [str(row["session_ms"]).encode()] == session and row["bytes"] <= log.stat().st_size
+            and sha256(log, row["bytes"]) == row["sha256"]]
+    return max(same, key=lambda name: gone[name]["bytes"], default=None)
+
+
+def _run(jobs, workers: int):
+    """What _convert_one gives for each job, as they are done."""
+    if workers <= 1 or len(jobs) <= 1:
+        yield from map(_convert_one, jobs)
+        return
+    # Not multiprocessing's Pool: it waits for ever for a worker that is killed
+    with futures.ProcessPoolExecutor(min(workers, len(jobs))) as pool:
+        names = {pool.submit(_convert_one, job): job[0].name for job in jobs}
+        for done in futures.as_completed(names):
+            try:
+                yield done.result()
+            except futures.process.BrokenProcessPool as problem:
+                yield names[done], None, str(problem)
+
+
+def _add(folder: Path, lake: Path, workers: int, memory: str, threads: int, say) -> Report:
+    report = Report()
+    logs, report.parts = choose(folder)
+    have = {}
+    if any(lake.glob("log_id=*")):
+        with _open(lake, mixed=True) as con:
+            found = con.execute("SELECT * FROM logs")
+            columns = [column[0] for column in found.description]
+            have = {row["file"]: row for row in (dict(zip(columns, values)) for values in found.fetchall())}
+    here = {log.name for log in logs} | set(report.parts)
+    gone = {name: row for name, row in have.items() if name not in here and row.get("sha256")}
+    number = max((row["log_id"] for row in have.values()), default=0)
+    jobs = []
+    for log in logs:
+        row = have.get(log.name)
+        if row and (row["bytes"], row["format"]) == (log.stat().st_size, FORMAT):
+            continue
+        if row is None:
+            before = _former(log, gone)
+            if before:
+                say(f"{log.name} was {before} before")
+                row = gone.pop(before)
+        if row is None:
+            number += 1
+        n = row["log_id"] if row else number
+        jobs.append((log, lake / "work" / f"log-{n}", lake / f"log_id={n}", memory, threads))
+    jobs.sort(key=lambda job: -job[0].stat().st_size)
+    for name, row, problem in sorted(_run(jobs, workers), key=lambda result: result[0]):
+        if problem is not None:
+            report.failed[name] = problem
+            continue
+        report.converted.append(name)
+        if row["bad_lines"]:
+            say(f"{name}: {row['bad_lines']} lines without their type's fields, in bad_lines")
+        if row["unknown_types"]:
+            say(f"{name}: line types this does not know: {', '.join(row['unknown_types'])}")
+    for name, whole in sorted(report.parts.items()):
+        say(f"left out: {name} is the start of {whole}")
+        # Only once the whole is in
+        if name in have and whole not in report.failed:
+            try:
+                (lake / "work").mkdir(exist_ok=True)
+                _put_aside(lake / f"log_id={have[name]['log_id']}", lake / "work")
+            except OSError as problem:
+                report.failed[name] = str(problem)
+    # Tables of two formats are no lake: a column, or a rule, is not in both
+    done = {home for log, _work, home, *_ in jobs if log.name in report.converted}
+    for name, row in have.items():
+        home = lake / f"log_id={row['log_id']}"
+        if row["format"] == FORMAT or home in done or not home.exists():
+            continue
+        try:
+            if name in here:
+                _put_aside(home, lake / "work")
+                continue
+            old = lake / f"format-{row['format']}"
+            old.mkdir(exist_ok=True)
+            home.rename(old / home.name)
+            say(f"{name} has gone, and its tables are of an older format: they are now in {old.name}/{home.name}")
+        except OSError as problem:
+            report.failed[name] = str(problem)
+    for name, problem in sorted(report.failed.items()):
+        say(f"FAILED: {name}: {problem}")
+    if any(lake.glob("log_id=*")):
+        with _open(lake, mixed=True) as con:
+            report.twice = con.execute("""
+                WITH f AS (SELECT file, session_ms, from_ms FROM fights JOIN logs USING (log_id))
+                SELECT a.file, b.file, count(*) FROM f a JOIN f b USING (session_ms, from_ms) WHERE a.file < b.file
+                GROUP BY ALL ORDER BY ALL""").fetchall()
+    for one, other, count in report.twice:
+        say(f"WARNING: {count} fights are in the lake twice, from {one} and from {other}")
+    say(f"{len(report.converted)} logs converted, {len(logs) - len(jobs)} already there, "
+        f"{len(report.parts)} left out, {len(report.failed)} failed")
+    return report
+
+
 def add(folder, lake, workers: int = 1, memory: str = "2GB", threads: int = 2, say=print) -> Report:
     """Convert the logs of *folder* that *lake* does not have as they are now.
     A log that has gone from the folder stays in the lake."""
     folder, lake = Path(folder), Path(lake).resolve()
     if any((parent / "src" / "esolog_tail.py").exists() for parent in (lake, *lake.parents)):
         raise SystemExit(f"{lake} lies in a checkout of this public project, and the tables hold players' names")
-    lake.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lake.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        lake.chmod(0o700)
     lock = lake / "add.lock"
     try:
         with open(lock, "x", encoding="ascii") as handle:
@@ -523,48 +751,9 @@ def add(folder, lake, workers: int = 1, memory: str = "2GB", threads: int = 2, s
     except FileExistsError:
         raise SystemExit(f"another run is at work, or one was cut off: if none is, delete {lock}") from None
     try:
-        report = Report()
-        logs, report.parts = choose(folder)
-        have = {}
-        if any(lake.glob("log_id=*")):
-            with connect(lake) as con:
-                have = {f: (n, b, v) for f, n, b, v in
-                        con.execute("SELECT file, log_id, bytes, format FROM logs").fetchall()}
-        for name, whole in sorted(report.parts.items()):
-            say(f"left out: {name} is the start of {whole}")
-            if name in have:
-                (lake / "work").mkdir(exist_ok=True)
-                _put_aside(lake / f"log_id={have[name][0]}", lake / "work")
-        number = max((n for n, _, _ in have.values()), default=0)
-        jobs = []
-        for log in logs:
-            n, size, version = have.get(log.name, (None, None, None))
-            if (size, version) == (log.stat().st_size, FORMAT):
-                continue
-            if n is None:
-                n = number = number + 1
-            jobs.append((log, lake / "work" / f"log-{n}", lake / f"log_id={n}", memory, threads))
-        jobs.sort(key=lambda job: -job[0].stat().st_size)
-        if workers > 1 and len(jobs) > 1:
-            with Pool(min(workers, len(jobs))) as pool:
-                results = list(pool.imap_unordered(_convert_one, jobs))
-        else:
-            results = [_convert_one(job) for job in jobs]
-        for name, row, problem in sorted(results, key=lambda r: r[0]):
-            if problem is not None:
-                report.failed[name] = problem
-                say(f"FAILED: {name}: {problem}")
-                continue
-            report.converted.append(name)
-            if row["bad_lines"]:
-                say(f"{name}: {row['bad_lines']} lines without their type's fields, in bad_lines")
-            if row["unknown_types"]:
-                say(f"{name}: line types this does not know: {', '.join(row['unknown_types'])}")
-        shutil.rmtree(lake / "work", ignore_errors=True)
-        say(f"{len(report.converted)} logs converted, {len(logs) - len(jobs)} already there, "
-            f"{len(report.parts)} left out, {len(report.failed)} failed")
-        return report
+        return _add(folder, lake, workers, memory, threads, say)
     finally:
+        shutil.rmtree(lake / "work", ignore_errors=True)
         lock.unlink(missing_ok=True)
 
 
