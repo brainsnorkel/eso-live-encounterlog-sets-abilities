@@ -708,6 +708,27 @@ class TestTheRecord(unittest.TestCase):
         self.assertEqual([s["name"] for s in tank["sources"]], ["Lucent Echoes"])
         self.assertGreater(tank["credit"], 0)
 
+    def test_a_lucent_echoes_wearers_own_copy_is_not_in_their_hits(self):
+        """Issue #695: a wearer has no critical damage from the set, so their
+        copy takes nothing off what another's Major Force did for them."""
+        self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
+        self.up("61747", TANK, DD)  # Major Force
+        rows = [self.row(TANK, "T"), self.row(DD, "D")]
+        without = self.fields(rows)[1][TANK]["credit"]
+        self.up("220015", DD, DD)
+        self.assertEqual(self.fields(rows)[1][TANK]["credit"], without)
+
+    def test_a_lucent_echoes_wearer_gets_none_from_another(self):
+        """A second wearer's copy, and one from before the log."""
+        self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
+        rows = [self.row(TANK, "T", ["Lucent Echoes"]), self.row(DD, "D", ["Perfected Lucent Echoes"])]
+        self.tracker.seed(("220015",), DD, 0, "group")
+        self.assertEqual(self.fields(rows)[1][TANK]["sources"], [])
+        self.up("220015", TANK, DD)
+        tank = self.fields(rows)[1][TANK]
+        self.assertEqual((tank["credit"], tank["sources"]), (0, []))
+        self.assertEqual(tank["sets"], [{"name": "Lucent Echoes", "why": credit.NOT_SEEN}])
+
     def test_what_a_player_gave_nobody_else_has_no_row(self):
         """It is in their own hits; a set of that kind is among the worn."""
         self.hits(DD, 1000, range(10))

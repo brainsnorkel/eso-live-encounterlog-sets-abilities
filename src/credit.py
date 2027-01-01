@@ -70,7 +70,9 @@ fight began is in the PLAYER_INFO line, which names no caster: an id that
 only its holder ever puts on is theirs (OWN_ONLY), and Lucent Echoes is of
 who wears the set. Read as nobody's, a tank's Igneous Weapons had two to nine
 times the credit in the four fights of one log, for hits of players with
-Inspired Scholarship. A Trial dummy's own debuffs are nobody's.
+Inspired Scholarship. A Trial dummy's own debuffs are nobody's. A wearer of
+Lucent Echoes gets nothing from it, whoever cast the copy, so none stands on
+them (pen_crit.NOT_FOR_WEARERS, issue #695).
 
 What is taken as it comes on average, because the log or the finished fight
 does not have it hit by hit:
@@ -661,6 +663,11 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
                 casters = (unit,)
             elif ability_id in SOURCES:
                 casters = wearers.get(SOURCES[ability_id].name) or casters
+        name = EFFECTS[effect].name
+        if name in pen_crit.NOT_FOR_WEARERS and (unit in casters or unit in wearers.get(name, ())):
+            # A wearer of the set has none of it: a second wearer's copy, and
+            # their own, which would count in their own hits (issue #695)
+            continue
         for caster in casters:
             source, icon = _own_source(ability_id, caster, copy.cast, cast_of)
             groups.setdefault((effect, unit), ([], []))[only_names].append((copy, ability_id, caster, source, icon))

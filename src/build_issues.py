@@ -519,6 +519,7 @@ from player_build import (
     food_table,
     perfected_pairs,
     piece_counts,
+    pieces_on_a_bar,
     weapon_type,
     weapon_type_label,
 )
@@ -1361,13 +1362,8 @@ def group_buff_sets_worn(gear: dict[str, list[str]]) -> list[GroupBuffSet]:
     set, perfected and not counted together, at the bonus's count on
     either bar (player_build.piece_counts; a two-hander counts two)."""
     counts = piece_counts(gear or {})
-    worn = []
-    for group_set in GROUP_BUFF_SETS:
-        front = sum(counts[s][0] for s in group_set.set_ids if s in counts)
-        back = sum(counts[s][1] or 0 for s in group_set.set_ids if s in counts)
-        if max(front, back) >= group_set.pieces:
-            worn.append(group_set)
-    return worn
+    return [group_set for group_set in GROUP_BUFF_SETS
+            if pieces_on_a_bar(counts, group_set.set_ids) >= group_set.pieces]
 
 
 def stars_slotted(long_term_effects: Iterable[str]) -> list[Star]:
