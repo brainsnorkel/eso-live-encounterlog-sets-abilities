@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7691](../src/esolog_tail.py#L7691)*
+*[src/esolog_tail.py:7700](../src/esolog_tail.py#L7700)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -661,7 +661,7 @@ Returns:
 
 ### tank_sign
 
-*[src/build_issues.py:1235](../src/build_issues.py#L1235)*
+*[src/build_issues.py:1236](../src/build_issues.py#L1236)*
 
 What a build shows of a tank, for the role (esolog_tail.
 infer_player_role, issue #315): TANK_TOOLS when the player has something
@@ -1943,7 +1943,7 @@ Run after an ESO update that adds gear (needs network access):
 
 ### family_counts
 
-*[src/player_build.py:472](../src/player_build.py#L472)*
+*[src/player_build.py:481](../src/player_build.py#L481)*
 
 Design: Perfected and normal pieces count together. A trial or
 arena set comes in two versions with two set ids, and the game counts
@@ -1974,7 +1974,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:592](../src/pen_crit.py#L592)*
+*[src/pen_crit.py:625](../src/pen_crit.py#L625)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -2967,6 +2967,26 @@ any cap and get the capped average (the effective figure) and the share
 over the cap. In a fight with a boss only the bosses are measured; in a
 trash fight every hostile hit.
 
+A Lucent Echoes wearer has none of its 11%, though the log writes the buff on
+them too, as their own copy (issue #695): the five pieces give it to group
+members who do not wear the set. A hit's critical damage was compared with
+its other hits', for each player, ability and target with both while the buff
+was on the player and while it was not, over all fights of the split logs:
+with the buff over without, players not wearing the set read 1.066 (95% 1.064
+to 1.067, 44,539 pairs in 241 logs), about what 11 points give, and wearers
+1.006 (0.997 to 1.020, 226 pairs in 31 logs). So a wearer has none of it,
+whoever cast the copy. Who is one, the player's gear decides where the log
+gives it (five pieces on either bar), and where it gives none, a copy of their
+own on them. An own copy does not decide against the gear: of the 1,138 GAINED
+lines of one with gear known, 1,096 were of a player who wears the set at some
+time in that log, but the other 42 were of 24 players in 22 logs whose gear
+lines never show a piece of it, 41 of them in a log where somebody else wears
+it. Another's copy was on a player not wearing the set 91,123 times and on a
+wearer 50. A wearer whose fifth piece is on one bar only counts as one on
+both: on the other they could only have a second wearer's copy. The gear is
+the player's record's (build_of), which they keep when their unit id goes to a
+monster.
+
 Not in the log, and the reason the renderer adds "assumed" rows from the
 Settings rather than this module: the Champion Point stars that only change
 a stat. Four trial logs (2,292 PLAYER_INFO rows) never list Piercing (700
@@ -3373,7 +3393,9 @@ fight began is in the PLAYER_INFO line, which names no caster: an id that
 only its holder ever puts on is theirs (OWN_ONLY), and Lucent Echoes is of
 who wears the set. Read as nobody's, a tank's Igneous Weapons had two to nine
 times the credit in the four fights of one log, for hits of players with
-Inspired Scholarship. A Trial dummy's own debuffs are nobody's.
+Inspired Scholarship. A Trial dummy's own debuffs are nobody's. A wearer of
+Lucent Echoes gets nothing from it, whoever cast the copy, so none stands on
+them (pen_crit.NOT_FOR_WEARERS, issue #695).
 
 What is taken as it comes on average, because the log or the finished fight
 does not have it hit by hit:
@@ -3743,7 +3765,7 @@ token is made from all that the picture shows.
 
 ### _source_average
 
-*[src/pen_crit.py:1304](../src/pen_crit.py#L1304)*
+*[src/pen_crit.py:1345](../src/pen_crit.py#L1345)*
 
 What one buff or debuff gave a player on average over their damage
 (issue #367): {'name', 'on', 'pen', 'crit', 'damage_pct'}, the last the
@@ -4301,7 +4323,7 @@ pull tables, the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1915](../src/build_issues.py#L1915)*
+*[src/build_issues.py:1911](../src/build_issues.py#L1911)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -4315,7 +4337,7 @@ counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1414](../src/build_issues.py#L1414)*
+*[src/build_issues.py:1410](../src/build_issues.py#L1410)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -5786,7 +5808,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6426](../src/esolog_tail.py#L6426)*
+*[src/esolog_tail.py:6435](../src/esolog_tail.py#L6435)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 

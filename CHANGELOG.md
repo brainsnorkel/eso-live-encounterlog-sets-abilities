@@ -2,6 +2,14 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.90.0] - 2027-01-01
+
+### Changed
+- **The second working paper is shorter, plainer and has a new name** (#690): [Good choices for ESO Trial Group composition](https://esologtail.com/research/trial-support-builds/), version 0.5, opens with what to run and why, with the data behind each choice, and the notes on its picture say plainly what each figure counts, with the gain also put in damage dealers: roughly one to one and a half damage dealers' worth. The picture is now landscape, and it and every page of the PDF carry the paper's address. The study's results are the same as before, and it now says they cover bosses only, not trash or adds
+
+### Fixed
+- **A Lucent Echoes wearer no longer gets the set's 11 critical damage** (#695): the set gives it to group members who do not wear it. It is gone from the wearer's Pen and crit tab and from their part of the Crit damage row on the timeline, and credited DPS changes slightly on their hits. A tank or healer who wears normal and perfected pieces of it together now also gets their credit where the buff was up before the log began
+
 ## [0.89.0] - 2027-01-01
 
 ### Added
