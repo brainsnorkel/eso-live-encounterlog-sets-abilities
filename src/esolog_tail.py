@@ -6211,11 +6211,15 @@ class ESOLogAnalyzer(ListenerMixin):
             # What each player's own glyph makes of Crusher (issue #640)
             glyphs = {uid: pen_crit.crusher_weapons(self._gear_behind_effects(player))
                       for uid, player in enc.players.items()}
+            # Who wears a set whose buff gives its wearer nothing (issue #695)
+            set_wearers = {name: [uid for uid, player in enc.players.items()
+                                  if pen_crit.wears_the_set(name, self._gear_behind_effects(player))]
+                           for name in pen_crit.NOT_FOR_WEARERS}
             entry.credit, players = credit.fight_fields(
                 self.pen_crit_tracker, entry.players,
                 {unit: info[2] for unit, info in units.items() if info[0] == 'boss'},
                 enc.damage, entry.pen_crit, enc.record_id, caster_of, cast_of, self.game_version, permanent,
-                {uid: its[0]["value"] for uid, its in glyphs.items() if its})
+                {uid: its[0]["value"] for uid, its in glyphs.items() if its}, set_wearers)
             for figures in players.values():
                 for source in figures['sources']:
                     source['icon'] = self.ability_icons.get(source['ability_id'], '')

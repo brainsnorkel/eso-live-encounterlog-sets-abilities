@@ -517,11 +517,12 @@ class TestFightFields(unittest.TestCase):
         PLAYER_INFO line seeded, which names none), each hitting the boss
         once for 100; *gear* is the players'."""
         tracker = pen_crit.new_tracker()
-        for player_id, caster in casters.items():
-            if caster:
-                tracker.record("GAINED", "220015", player_id, 1, 10000, "group", source_id=caster)
-            else:
-                tracker.seed(("220015",), player_id, 10000, "group")
+        for player_id, copies in casters.items():
+            for caster in copies if isinstance(copies, tuple) else (copies,):
+                if caster:
+                    tracker.record("GAINED", "220015", player_id, 1, 10000, "group", source_id=caster)
+                else:
+                    tracker.seed(("220015",), player_id, 10000, "group")
         units = {"1": ("group", None, None), "2": ("group", None, None), "70": ("boss", None, None)}
         buckets = {"1": {"70": {12: 100}}, "2": {"70": {12: 100}}}
         return pen_crit.fight_fields(
@@ -544,6 +545,13 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(players["2"]["crit_hist"], [[11, 100]])
         # The Crit damage row: half the damage of the second had it
         self.assertEqual([span[2:] for span in entry["crit"]["spans"]], [[6, "Lucent Echoes 6 of 11"]])
+
+    def test_a_players_own_lucent_echoes_shows_they_wear_it(self):
+        """No gear here: their own copy says they wear the set, so a second
+        wearer's gives them nothing either."""
+        _entry, players = self._lucent({"1": ("2", "1"), "2": "1"})
+        self._assert_has_no_lucent(players["1"])
+        self.assertEqual(players["2"]["buffs"], LUCENT_ALL_FIGHT)
 
     def test_a_lucent_echoes_wearer_gets_none_from_anybody(self):
         """By their gear: a second wearer's copy, and one from before the log,

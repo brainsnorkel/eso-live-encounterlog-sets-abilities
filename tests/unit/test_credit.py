@@ -704,7 +704,8 @@ class TestTheRecord(unittest.TestCase):
     def test_lucent_echoes_from_before_the_log_is_its_wearers(self):
         self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
         self.tracker.seed(("220015",), DD, 0, "group")
-        tank = self.fields([self.row(TANK, "T", ["Perfected Lucent Echoes"]), self.row(DD, "D")])[1][TANK]
+        tank = self.fields([self.row(TANK, "T", ["Perfected Lucent Echoes"]), self.row(DD, "D")],
+                           set_wearers={"Lucent Echoes": [TANK]})[1][TANK]
         self.assertEqual([s["name"] for s in tank["sources"]], ["Lucent Echoes"])
         self.assertGreater(tank["credit"], 0)
 
@@ -722,12 +723,21 @@ class TestTheRecord(unittest.TestCase):
         """A second wearer's copy, and one from before the log."""
         self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
         rows = [self.row(TANK, "T", ["Lucent Echoes"]), self.row(DD, "D", ["Perfected Lucent Echoes"])]
+        worn = {"Lucent Echoes": [TANK, DD]}
         self.tracker.seed(("220015",), DD, 0, "group")
-        self.assertEqual(self.fields(rows)[1][TANK]["sources"], [])
+        self.assertEqual(self.fields(rows, set_wearers=worn)[1][TANK]["sources"], [])
         self.up("220015", TANK, DD)
-        tank = self.fields(rows)[1][TANK]
+        tank = self.fields(rows, set_wearers=worn)[1][TANK]
         self.assertEqual((tank["credit"], tank["sources"]), (0, []))
         self.assertEqual(tank["sets"], [{"name": "Lucent Echoes", "why": credit.NOT_SEEN}])
+
+    def test_a_players_own_lucent_echoes_shows_they_wear_it(self):
+        """No gear on record: a second wearer's copy gives them nothing either."""
+        self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
+        self.up("220015", DD, DD)
+        self.up("220015", TANK, DD)
+        tank = self.fields([self.row(TANK, "T"), self.row(DD, "D")])[1][TANK]
+        self.assertEqual((tank["credit"], tank["sources"]), (0, []))
 
     def test_what_a_player_gave_nobody_else_has_no_row(self):
         """It is in their own hits; a set of that kind is among the worn."""
@@ -807,6 +817,28 @@ class TestInTheEngine(unittest.TestCase):
     def assertTakesOff(self, points, loss):
         left = 18200 - 700 - 5948  # after Piercing and the tank's Major Breach
         self.assertAlmostEqual(loss, 1000000 * (1 - armour_factor(left) / armour_factor(left - points)), delta=1)
+
+    def lucent_on_the_dd(self, *pieces):
+        """The sources named Lucent Echoes that the tank is credited with, for
+        their copy on player 2, who wears *pieces*: (slot, item id, set id)."""
+        lines = self.boss_fight(self.effect(28500, "GAINED", 220015, _player(1), _player(2)))
+        gear = ",".join(f"[{slot},{item},T,16,ARMOR_DIVINES,LEGENDARY,{set_id},MAGICKA,T,16,LEGENDARY]"
+                        for slot, item, set_id in pieces)
+        info = ",PLAYER_INFO,2,[45549],[1],"
+        worn = [line.replace(f"{info}[],", f"{info}[{gear}],") for line in lines]
+        self.assertNotEqual(worn, lines)
+        return [s["name"] for s in self.tank(self.entries(worn)[0])["sources"] if s["name"] == "Lucent Echoes"]
+
+    BODY = (("HEAD", 1, 768), ("CHEST", 2, 768), ("SHOULDERS", 3, 768))
+
+    def test_a_lucent_echoes_wearer_of_both_versions_gets_none(self):
+        """Three pieces and two perfected are the five."""
+        self.assertEqual(self.lucent_on_the_dd(*self.BODY, ("HAND", 4, 771), ("LEGS", 5, 771)), [])
+
+    def test_five_lucent_echoes_pieces_over_two_bars_are_not_the_set(self):
+        """Three on the body and a sword on each bar make four on either."""
+        swords = (("MAIN_HAND", 11, 768), ("OFF_HAND", 12, 0), ("BACKUP_MAIN", 13, 768), ("BACKUP_OFF", 14, 0))
+        self.assertEqual(self.lucent_on_the_dd(*self.BODY, *swords), ["Lucent Echoes"])
 
     def test_a_tanks_debuffs_on_a_boss(self):
         """One by a cast, and one by the logging player's pet."""

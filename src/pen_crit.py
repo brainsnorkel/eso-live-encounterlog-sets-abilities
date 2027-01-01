@@ -81,14 +81,15 @@ its other hits', for each player, ability and target with both while the buff
 was on the player and while it was not, over all fights of the split logs:
 with the buff over without, players not wearing the set read 1.066 (95% 1.064
 to 1.067, 44,539 pairs in 241 logs), about what 11 points give, and wearers
-1.006 (0.997 to 1.020, 226 pairs in 31 logs). So no copy counts on a player
-whose gear has the five pieces on either bar, whoever cast it. Nor does
-anybody's own copy, which says who wears the set where the gear lines are
-missing or out of date: of the 1,138 GAINED lines of a copy of one's own with
-gear known, 1,096 were of a player who wears the set at some time in that
-log, and of another's copy 91,123 were on players not wearing it and 50 on
-wearers. A wearer whose fifth piece is on one bar only counts as one on both:
-on the other they could only have a second wearer's copy.
+1.006 (0.997 to 1.020, 226 pairs in 31 logs). So a wearer has none of it,
+whoever cast the copy: a player whose gear has the five pieces on either bar,
+and a player with a copy of their own on them, which says they wear the set
+where the gear lines are missing or out of date. Of the 1,138 GAINED lines of
+a copy of one's own with gear known, 1,096 were of a player who wears the set
+at some time in that log, and of another's copy 91,123 were on players not
+wearing it and 50 on wearers. A wearer whose fifth piece is on one bar only
+counts as one on both: on the other they could only have a second wearer's
+copy.
 
 Not in the log, and the reason the renderer adds "assumed" rows from the
 Settings rather than this module: the Champion Point stars that only change
@@ -499,6 +500,15 @@ CRIT_GROUP_BUFFS = ("Major Force", "Minor Force", "Lucent Echoes")
 # A set's buff that its wearer gets nothing from, whoever cast it: buff name ->
 # (the set's ids, the pieces of the bonus that gives it), issue #695
 NOT_FOR_WEARERS: dict[str, tuple[frozenset[str], int]] = {"Lucent Echoes": (frozenset(("768", "771")), 5)}
+
+
+def wears_the_set(name: str, gear: dict[str, list[str]]) -> bool:
+    """Whether *gear* has enough of the set of the buff *name*
+    (NOT_FOR_WEARERS) on either bar for the buff to give its wearer nothing."""
+    set_ids, bonus = NOT_FOR_WEARERS[name]
+    return pieces_on_a_bar(piece_counts(gear or {}), set_ids) >= bonus
+
+
 # The game version a buff's ids first meant that buff in: 62319 and 62320
 # were Minor Prophecy, critical chance, up to 12.0 (issue #366)
 BUFF_SINCE = {"Exploitation": (12, 1)}
@@ -1293,13 +1303,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                 sources.append(_source_average(name, "player", pen, crit, hits, {}, set(targets)))
                 continue
             spans = spans_of(name, {player_id})
-            if name in NOT_FOR_WEARERS:
-                set_ids, bonus = NOT_FOR_WEARERS[name]
-                if pieces_on_a_bar(piece_counts(gear_of(player_id) or {}), set_ids) >= bonus:
-                    continue
-                # Their own copy says they wear it, where no gear does
-                spans = [span for caster, theirs in by_caster(spans).items() if caster != player_id
-                         for span in theirs]
+            # A wearer of the set, by their gear or by a copy of their own
+            if name in NOT_FOR_WEARERS and (wears_the_set(name, gear_of(player_id)) or player_id in by_caster(spans)):
+                continue
             if not spans:
                 continue
             coverage = _coverage(((s[0], s[1]) for s in spans), players_reach)

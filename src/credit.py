@@ -647,7 +647,16 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
     effect_of = meanings(game_version)
     groups: dict[tuple[int, str], tuple[list, list]] = {}
     known: dict[tuple[str | None, int], dict[Source, int]] = {}
-    for copy in tracker.copies_in(ids, start_ms, end_ms):
+    followed = tracker.copies_in(ids, start_ms, end_ms)
+    # Who gets nothing of a set's buff for wearing the set (issue #695): the
+    # *wearers*, and who has a copy of their own
+    shut_out = {name: set(wearers.get(name, ())) for name in pen_crit.NOT_FOR_WEARERS}
+    for copy in followed:
+        effect = effect_of.get(ids[copy.index])
+        name = None if effect is None else EFFECTS[effect].name
+        if name in shut_out and copy.source and (unit := unit_of(copy)) is not None and caster_of(copy.source) == unit:
+            shut_out[name].add(unit)
+    for copy in followed:
         unit = unit_of(copy)
         ability_id = ids[copy.index]
         effect = effect_of.get(ability_id)
@@ -663,10 +672,7 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
                 casters = (unit,)
             elif ability_id in SOURCES:
                 casters = wearers.get(SOURCES[ability_id].name) or casters
-        name = EFFECTS[effect].name
-        if name in pen_crit.NOT_FOR_WEARERS and (unit in casters or unit in wearers.get(name, ())):
-            # A wearer of the set has none of it: a second wearer's copy, and
-            # their own, which would count in their own hits (issue #695)
+        if unit in shut_out.get(EFFECTS[effect].name, ()):
             continue
         for caster in casters:
             source, icon = _own_source(ability_id, caster, copy.cast, cast_of)
@@ -749,6 +755,7 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
                  caster_of: Callable[[str], str | None], cast_of: Callable[[str, str], tuple[str, str] | None],
                  game_version: str = "", permanent_debuffs: dict[str, list[str]] | None = None,
                  crushers: Mapping[str | None, float] = MappingProxyType({}),
+                 set_wearers: Mapping[str, Sequence[str]] = MappingProxyType({}),
                  ) -> tuple[dict, dict[str, dict]]:
     """The fight's credit, for its entry: (the fight's, unit id -> a tank's
     or healer's). *rows*: the entry's players with their 'pen_crit' and
@@ -757,7 +764,10 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
     *record_of*: the unit id a player's figures are kept under; *caster_of*
     and *cast_of* as for standing(); *permanent_debuffs*: what a Trial dummy
     keeps on itself, by unit; *crushers*: a player -> what the Crusher of
-    their glyph takes off, for those whose build has one.
+    their glyph takes off, for those whose build has one; *set_wearers*: for
+    each set of pen_crit.NOT_FOR_WEARERS, the players whose gear has it
+    (pen_crit.wears_the_set). The rows' list of sets counts each version
+    apart and both bars' weapons together, which is not the same players.
 
     The fight's: 'on' ('boss', or '' when no boss was hit, and then nobody
     has figures) and 'damage' (the players' on the bosses). For a DPS, divide
@@ -804,6 +814,7 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
     for who, names in worn.items():
         for name in names:
             wearers.setdefault(name, []).append(who)
+    wearers.update((name, list(set_wearers.get(name, ()))) for name in pen_crit.NOT_FOR_WEARERS)
     on_players, on_bosses = standing(
         tracker, start_ms - BEFORE_MS, end_ms, game_version, unit_of, caster_of, cast_of, wearers, bosses)
     for who in dealt:
