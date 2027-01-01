@@ -6150,6 +6150,10 @@ class ESOLogAnalyzer(ListenerMixin):
             player = enc.player_of(unit_id)
             return self._gear_behind_effects(player) if player is not None else {}
 
+        def build_of(player_id: str):
+            player = enc.players.get(player_id)
+            return self._gear_behind_effects(player) if player is not None else {}
+
         try:
             # Each player's own rows first: the buffs their sets give at all
             # times are credited for the whole fight by the group part
@@ -6168,7 +6172,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 gear_of, zone, self._dummy_seen or bool(permanent),
                 always_on={uid: own["gives"] for uid, own in own_rows.items() if own.get("gives")},
                 permanent_debuffs=permanent, game_version=self.game_version,
-                record_of=enc.record_id, hit_ms=entry.boss_hit_window)
+                record_of=enc.record_id, hit_ms=entry.boss_hit_window, build_of=build_of)
         except Exception:  # a figure must never cost the fight entry
             return
         entry.pen_crit = group
@@ -6208,14 +6212,19 @@ class ESOLogAnalyzer(ListenerMixin):
 
         players = {}
         try:
+            builds = {uid: self._gear_behind_effects(player) for uid, player in enc.players.items()}
             # What each player's own glyph makes of Crusher (issue #640)
-            glyphs = {uid: pen_crit.crusher_weapons(self._gear_behind_effects(player))
-                      for uid, player in enc.players.items()}
+            glyphs = {uid: pen_crit.crusher_weapons(gear) for uid, gear in builds.items()}
+            # Who wears a set whose buff gives its wearer nothing, and whose
+            # gear the log gives at all (issue #695)
+            set_wearers = {name: [uid for uid, gear in builds.items() if pen_crit.wears_the_set(name, gear)]
+                           for name in pen_crit.NOT_FOR_WEARERS}
+            geared = {uid for uid, gear in builds.items() if gear}
             entry.credit, players = credit.fight_fields(
                 self.pen_crit_tracker, entry.players,
                 {unit: info[2] for unit, info in units.items() if info[0] == 'boss'},
                 enc.damage, entry.pen_crit, enc.record_id, caster_of, cast_of, self.game_version, permanent,
-                {uid: its[0]["value"] for uid, its in glyphs.items() if its})
+                {uid: its[0]["value"] for uid, its in glyphs.items() if its}, set_wearers, geared)
             for figures in players.values():
                 for source in figures['sources']:
                     source['icon'] = self.ability_icons.get(source['ability_id'], '')

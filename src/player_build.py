@@ -455,6 +455,15 @@ def piece_counts(gear: Dict[str, List[str]]) -> Dict[str, List[Optional[int]]]:
             for set_id in set(body) | set(front) | set(back)}
 
 
+def pieces_on_a_bar(counts: Dict[str, List[Optional[int]]], set_ids: Iterable[str]) -> int:
+    """The most pieces of *set_ids* taken together (a set and its perfected
+    version) that either bar of *counts* (piece_counts) has: a bonus of that
+    many pieces is worn."""
+    front = sum(counts[s][0] for s in set_ids if s in counts)
+    back = sum(counts[s][1] or 0 for s in set_ids if s in counts)
+    return max(front, back)
+
+
 @lru_cache(maxsize=1)
 def perfected_pairs() -> Dict[str, str]:
     """{perfected set id: its normal version's id}, paired by name over

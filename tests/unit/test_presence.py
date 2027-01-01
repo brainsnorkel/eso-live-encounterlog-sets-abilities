@@ -494,6 +494,15 @@ class TestComingBack(unittest.TestCase):
         self.assertEqual([(caster['name'], caster['via'], caster['value']) for caster in crusher['casters']],
                          [('@templar', 'Infused weapon (front bar)', 2108)])
 
+    def test_a_lucent_echoes_wearer_whose_unit_id_went_to_a_monster_still_gets_none(self):
+        """The set is read from their record (issue #695)."""
+        gear = "[" + ",".join(f"[{slot},1,T,16,ARMOR_DIVINES,LEGENDARY,768,MAGICKA,T,16,LEGENDARY]"
+                              for slot in ("HEAD", "SHOULDERS", "CHEST", "HAND", "WAIST")) + "]"
+        own, _fight_wide = self._pen_crit([
+            _effect(10500, "GAINED", 220015, 1, _state(2)), self.BEFORE, *self.GONE, _monster(14500, 2)],
+            gear=gear)
+        self.assertEqual(own['buffs'], [])
+
     def test_an_enemys_debuff_stays_when_a_player_comes_back_on_its_unit_id(self):
         """Only a player's spans go to the record (review of #407)."""
         own, fight_wide = self._pen_crit([

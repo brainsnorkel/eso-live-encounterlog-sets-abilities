@@ -74,6 +74,26 @@ any cap and get the capped average (the effective figure) and the share
 over the cap. In a fight with a boss only the bosses are measured; in a
 trash fight every hostile hit.
 
+A Lucent Echoes wearer has none of its 11%, though the log writes the buff on
+them too, as their own copy (issue #695): the five pieces give it to group
+members who do not wear the set. A hit's critical damage was compared with
+its other hits', for each player, ability and target with both while the buff
+was on the player and while it was not, over all fights of the split logs:
+with the buff over without, players not wearing the set read 1.066 (95% 1.064
+to 1.067, 44,539 pairs in 241 logs), about what 11 points give, and wearers
+1.006 (0.997 to 1.020, 226 pairs in 31 logs). So a wearer has none of it,
+whoever cast the copy. Who is one, the player's gear decides where the log
+gives it (five pieces on either bar), and where it gives none, a copy of their
+own on them. An own copy does not decide against the gear: of the 1,138 GAINED
+lines of one with gear known, 1,096 were of a player who wears the set at some
+time in that log, but the other 42 were of 24 players in 22 logs whose gear
+lines never show a piece of it, 41 of them in a log where somebody else wears
+it. Another's copy was on a player not wearing the set 91,123 times and on a
+wearer 50. A wearer whose fifth piece is on one bar only counts as one on
+both: on the other they could only have a second wearer's copy. The gear is
+the player's record's (build_of), which they keep when their unit id goes to a
+monster.
+
 Not in the log, and the reason the renderer adds "assumed" rows from the
 Settings rather than this module: the Champion Point stars that only change
 a stat. Four trial logs (2,292 PLAYER_INFO rows) never list Piercing (700
@@ -337,6 +357,7 @@ from player_build import (
     is_two_handed,
     perfected_pairs,
     piece_counts,
+    pieces_on_a_bar,
     trait_label,
     weapon_type,
     weapon_type_label,
@@ -479,6 +500,18 @@ BUFFS: tuple[tuple[str, tuple[str, ...], int, int], ...] = (
 # The buffs whose critical damage the timeline's row counts as the group's:
 # not Fated Fortune, which its Arcanist alone ever has
 CRIT_GROUP_BUFFS = ("Major Force", "Minor Force", "Lucent Echoes")
+# A set's buff that its wearer gets nothing from, whoever cast it: buff name ->
+# (the set's ids, the pieces of the bonus that gives it), issue #695
+NOT_FOR_WEARERS: dict[str, tuple[frozenset[str], int]] = {"Lucent Echoes": (frozenset(("768", "771")), 5)}
+
+
+def wears_the_set(name: str, gear: dict[str, list[str]]) -> bool:
+    """Whether *gear* has enough of the set of the buff *name*
+    (NOT_FOR_WEARERS) on either bar for the buff to give its wearer nothing."""
+    set_ids, bonus = NOT_FOR_WEARERS[name]
+    return pieces_on_a_bar(piece_counts(gear or {}), set_ids) >= bonus
+
+
 # The game version a buff's ids first meant that buff in: 62319 and 62320
 # were Minor Prophecy, critical chance, up to 12.0 (issue #366)
 BUFF_SINCE = {"Exploitation": (12, 1)}
@@ -980,7 +1013,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                  permanent_debuffs: dict[str, list[str]] | None = None,
                  game_version: str = "",
                  record_of: Callable[[str], str] | None = None,
-                 hit_ms: list[list[int]] | None = None) -> tuple[dict, dict[str, dict]]:
+                 hit_ms: list[list[int]] | None = None,
+                 build_of: Callable[[str], dict[str, list[str]]] | None = None) -> tuple[dict, dict[str, dict]]:
     """The fight's group-provided penetration and critical damage.
 
     *units* is the engine's fight_units(); *group_target_buckets* the group's
@@ -1009,7 +1043,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     end after *end_ms*, and the uptimes are of the fight's (issue #528, the
     module docstring). *hit_ms* is the time the group
     was hitting a boss, the entry's boss_hit_window, read from the buckets
-    when it is not given. Returns the entry's dict
+    when it is not given. *build_of* the gear of a player's record by its own
+    id, wherever that unit id has gone since, for who wears a set of
+    NOT_FOR_WEARERS; *gear_of* when it is not given. Returns the entry's dict
     ('on': 'boss' or 'enemies', 'kind', 'cap' (the target's armour,
     target_armour), 'instanced',
     'dummy', 'debuffs' rows with uptime and casters, each share of the time
@@ -1273,6 +1309,11 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                 sources.append(_source_average(name, "player", pen, crit, hits, {}, set(targets)))
                 continue
             spans = spans_of(name, {player_id})
+            if name in NOT_FOR_WEARERS:
+                # A wearer of the set: by their gear, or with none by a copy of their own
+                gear = (build_of or gear_of)(player_id)
+                if wears_the_set(name, gear) if gear else player_id in by_caster(spans):
+                    continue
             if not spans:
                 continue
             coverage = _coverage(((s[0], s[1]) for s in spans), players_reach)

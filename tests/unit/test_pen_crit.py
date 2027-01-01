@@ -415,6 +415,9 @@ def _effect(ts, change, ability, source, target=None):
     return f"{ts},EFFECT_CHANGED,{change},1,900,{ability},{source},{target if target is not None else '*'}"
 
 
+LUCENT_ALL_FIGHT = [{"name": "Lucent Echoes", "crit": 11, "uptime_pct": 100}]
+
+
 class TestFightFields(unittest.TestCase):
     """The group part through a tracker fed by hand."""
 
@@ -508,6 +511,71 @@ class TestFightFields(unittest.TestCase):
         two = players["2"]
         self.assertEqual(two["buffs"], [])
         self.assertEqual(two["crit_hist"], [[0, 100]])
+
+    def _lucent(self, casters, gear=None, **more):
+        """Lucent Echoes on players 1 and 2, cast by *casters* ('' is a copy a
+        PLAYER_INFO line seeded, which names none), each hitting the boss
+        once for 100; *gear* is the players'."""
+        tracker = pen_crit.new_tracker()
+        for player_id, copies in casters.items():
+            for caster in copies if isinstance(copies, tuple) else (copies,):
+                if caster:
+                    tracker.record("GAINED", "220015", player_id, 1, 10000, "group", source_id=caster)
+                else:
+                    tracker.seed(("220015",), player_id, 10000, "group")
+        units = {"1": ("group", None, None), "2": ("group", None, None), "70": ("boss", None, None)}
+        buckets = {"1": {"70": {12: 100}}, "2": {"70": {12: 100}}}
+        return pen_crit.fight_fields(
+            tracker, 10000, 20000, units, {"70": {12: 200}}, buckets, lambda u: u,
+            lambda u: (gear or {}).get(u, {}), zone="instanced", set_table=SETS, **more)
+
+    def _assert_has_no_lucent(self, player):
+        self.assertEqual(player["buffs"], [])
+        self.assertEqual(player["crit_hist"], [[0, 100]])
+        self.assertNotIn("Lucent Echoes", [source["name"] for source in player["sources"]])
+
+    def test_a_lucent_echoes_wearers_own_copy_gives_them_nothing(self):
+        """Issue #695: the five pieces give the others critical damage. The
+        log writes the buff on the wearer too, as their own copy, which says
+        who wears the set where no gear does. Here the caster line names the
+        wearer by an earlier unit id."""
+        entry, players = self._lucent({"1": "9", "2": "9"}, record_of=lambda u: {"9": "1"}.get(u, u))
+        self._assert_has_no_lucent(players["1"])
+        self.assertEqual(players["2"]["buffs"], LUCENT_ALL_FIGHT)
+        self.assertEqual(players["2"]["crit_hist"], [[11, 100]])
+        # The Crit damage row: half the damage of the second had it
+        self.assertEqual([span[2:] for span in entry["crit"]["spans"]], [[6, "Lucent Echoes 6 of 11"]])
+
+    def test_a_players_own_lucent_echoes_shows_they_wear_it(self):
+        """No gear here: their own copy says they wear the set, so a second
+        wearer's gives them nothing either."""
+        _entry, players = self._lucent({"1": ("2", "1"), "2": "1"})
+        self._assert_has_no_lucent(players["1"])
+        self.assertEqual(players["2"]["buffs"], LUCENT_ALL_FIGHT)
+
+    def test_a_player_whose_gear_has_none_of_lucent_echoes_keeps_it(self):
+        """The log now and then names such a player as the caster of their
+        own copy, so where it gives their gear, the gear decides."""
+        for copies in ("1", ("2", "1")):
+            with self.subTest(copies=copies):
+                _entry, players = self._lucent({"1": copies, "2": "2"}, {"1": _armor(pieces=5)})
+                self.assertEqual(players["1"]["buffs"], LUCENT_ALL_FIGHT)
+
+    def test_a_lucent_echoes_wearer_gets_none_from_anybody(self):
+        """By their gear: a second wearer's copy, and one from before the log,
+        which names no caster. The two versions of the set count together."""
+        gear = {"1": {**_armor(set_id="768", pieces=3),
+                      **{slot: _item(slot, "102", set_id="771") for slot in ARMOR[3:5]}}}
+        for caster in ("2", ""):
+            with self.subTest(caster=caster):
+                _entry, players = self._lucent({"1": caster, "2": ""}, gear)
+                self._assert_has_no_lucent(players["1"])
+                # Nobody is known to wear it of player 2's, so it stays
+                self.assertEqual(players["2"]["buffs"], LUCENT_ALL_FIGHT)
+
+    def test_four_pieces_of_lucent_echoes_are_not_the_set(self):
+        _entry, players = self._lucent({"1": "2"}, {"1": _armor(set_id="768", pieces=4)})
+        self.assertEqual(players["1"]["buffs"], LUCENT_ALL_FIGHT)
 
     def _exploitation(self, ability_id="62320", game_version="eso.live.12.1"):
         """Player 1 with the buff from 10 s to 20 s of a 20 s fight, hitting
