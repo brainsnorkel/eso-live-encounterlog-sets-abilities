@@ -82,14 +82,17 @@ was on the player and while it was not, over all fights of the split logs:
 with the buff over without, players not wearing the set read 1.066 (95% 1.064
 to 1.067, 44,539 pairs in 241 logs), about what 11 points give, and wearers
 1.006 (0.997 to 1.020, 226 pairs in 31 logs). So a wearer has none of it,
-whoever cast the copy: a player whose gear has the five pieces on either bar,
-and a player with a copy of their own on them, which says they wear the set
-where the gear lines are missing or out of date. Of the 1,138 GAINED lines of
-a copy of one's own with gear known, 1,096 were of a player who wears the set
-at some time in that log, and of another's copy 91,123 were on players not
-wearing it and 50 on wearers. A wearer whose fifth piece is on one bar only
-counts as one on both: on the other they could only have a second wearer's
-copy.
+whoever cast the copy. Who is one, the player's gear decides where the log
+gives it (five pieces on either bar), and where it gives none, a copy of their
+own on them. An own copy does not decide against the gear: of the 1,138 GAINED
+lines of one with gear known, 1,096 were of a player who wears the set at some
+time in that log, but the other 42 were of 24 players in 22 logs whose gear
+lines never show a piece of it, 41 of them in a log where somebody else wears
+it. Another's copy was on a player not wearing the set 91,123 times and on a
+wearer 50. A wearer whose fifth piece is on one bar only counts as one on
+both: on the other they could only have a second wearer's copy. The gear is
+the player's record's (build_of), which they keep when their unit id goes to a
+monster.
 
 Not in the log, and the reason the renderer adds "assumed" rows from the
 Settings rather than this module: the Champion Point stars that only change
@@ -1010,7 +1013,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                  permanent_debuffs: dict[str, list[str]] | None = None,
                  game_version: str = "",
                  record_of: Callable[[str], str] | None = None,
-                 hit_ms: list[list[int]] | None = None) -> tuple[dict, dict[str, dict]]:
+                 hit_ms: list[list[int]] | None = None,
+                 build_of: Callable[[str], dict[str, list[str]]] | None = None) -> tuple[dict, dict[str, dict]]:
     """The fight's group-provided penetration and critical damage.
 
     *units* is the engine's fight_units(); *group_target_buckets* the group's
@@ -1039,7 +1043,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     end after *end_ms*, and the uptimes are of the fight's (issue #528, the
     module docstring). *hit_ms* is the time the group
     was hitting a boss, the entry's boss_hit_window, read from the buckets
-    when it is not given. Returns the entry's dict
+    when it is not given. *build_of* the gear of a player's record by its own
+    id, wherever that unit id has gone since, for who wears a set of
+    NOT_FOR_WEARERS; *gear_of* when it is not given. Returns the entry's dict
     ('on': 'boss' or 'enemies', 'kind', 'cap' (the target's armour,
     target_armour), 'instanced',
     'dummy', 'debuffs' rows with uptime and casters, each share of the time
@@ -1303,9 +1309,11 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                 sources.append(_source_average(name, "player", pen, crit, hits, {}, set(targets)))
                 continue
             spans = spans_of(name, {player_id})
-            # A wearer of the set, by their gear or by a copy of their own
-            if name in NOT_FOR_WEARERS and (wears_the_set(name, gear_of(player_id)) or player_id in by_caster(spans)):
-                continue
+            if name in NOT_FOR_WEARERS:
+                # A wearer of the set: by their gear, or with none by a copy of their own
+                gear = (build_of or gear_of)(player_id)
+                if wears_the_set(name, gear) if gear else player_id in by_caster(spans):
+                    continue
             if not spans:
                 continue
             coverage = _coverage(((s[0], s[1]) for s in spans), players_reach)

@@ -131,7 +131,7 @@ states, and the prices are paid out to the sources at the end.
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from math import exp, expm1, log
 from types import MappingProxyType
 from typing import NamedTuple
@@ -629,6 +629,7 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
              cast_of: Callable[[str, str], tuple[str, str] | None],
              wearers: Mapping[str, Sequence[str]] = MappingProxyType({}),
              gone: Mapping[str, int | None] = MappingProxyType({}),
+             geared: Collection[str] = frozenset(),
              ) -> tuple[dict[str, list[Stand]], dict[str, list[Stand]]]:
     """The copies of the followed effects that were up between *start_ms* and
     *end_ms*, by unit: (on the players, on the bosses). *unit_of*: the unit a
@@ -649,12 +650,14 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
     known: dict[tuple[str | None, int], dict[Source, int]] = {}
     followed = tracker.copies_in(ids, start_ms, end_ms)
     # Who gets nothing of a set's buff for wearing the set (issue #695): the
-    # *wearers*, and who has a copy of their own
+    # *wearers*, and who has a copy of their own and no gear in the log (is not
+    # in *geared*)
     shut_out = {name: set(wearers.get(name, ())) for name in pen_crit.NOT_FOR_WEARERS}
     for copy in followed:
         effect = effect_of.get(ids[copy.index])
         name = None if effect is None else EFFECTS[effect].name
-        if name in shut_out and copy.source and (unit := unit_of(copy)) is not None and caster_of(copy.source) == unit:
+        if (name in shut_out and copy.source and (unit := unit_of(copy)) is not None and unit not in geared
+                and caster_of(copy.source) == unit):
             shut_out[name].add(unit)
     for copy in followed:
         unit = unit_of(copy)
@@ -756,6 +759,7 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
                  game_version: str = "", permanent_debuffs: dict[str, list[str]] | None = None,
                  crushers: Mapping[str | None, float] = MappingProxyType({}),
                  set_wearers: Mapping[str, Sequence[str]] = MappingProxyType({}),
+                 geared: Collection[str] = frozenset(),
                  ) -> tuple[dict, dict[str, dict]]:
     """The fight's credit, for its entry: (the fight's, unit id -> a tank's
     or healer's). *rows*: the entry's players with their 'pen_crit' and
@@ -768,6 +772,7 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
     each set of pen_crit.NOT_FOR_WEARERS, the players whose gear has it
     (pen_crit.wears_the_set). The rows' list of sets counts each version
     apart and both bars' weapons together, which is not the same players.
+    *geared*: the players whose gear the log gives, whom it alone decides.
 
     The fight's: 'on' ('boss', or '' when no boss was hit, and then nobody
     has figures) and 'damage' (the players' on the bosses). For a DPS, divide
@@ -814,9 +819,10 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
     for who, names in worn.items():
         for name in names:
             wearers.setdefault(name, []).append(who)
-    wearers.update((name, list(set_wearers.get(name, ()))) for name in pen_crit.NOT_FOR_WEARERS)
+    wearers.update((name, [who for who in set_wearers.get(name, ()) if who in players])
+                   for name in pen_crit.NOT_FOR_WEARERS)
     on_players, on_bosses = standing(
-        tracker, start_ms - BEFORE_MS, end_ms, game_version, unit_of, caster_of, cast_of, wearers, bosses)
+        tracker, start_ms - BEFORE_MS, end_ms, game_version, unit_of, caster_of, cast_of, wearers, bosses, geared)
     for who in dealt:
         on_players.setdefault(who, []).extend(
             Stand(INDEX[buff], start_ms, end_ms, who, Source(name, SET), NAMED)

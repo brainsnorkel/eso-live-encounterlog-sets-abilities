@@ -739,6 +739,23 @@ class TestTheRecord(unittest.TestCase):
         tank = self.fields([self.row(TANK, "T"), self.row(DD, "D")])[1][TANK]
         self.assertEqual((tank["credit"], tank["sources"]), (0, []))
 
+    def test_lucent_echoes_counts_on_a_player_whose_gear_has_none_of_it(self):
+        """Their gear decides, not a copy under their own name."""
+        self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
+        self.up("220015", DD, DD)
+        self.up("220015", TANK, DD)
+        tank = self.fields([self.row(TANK, "T"), self.row(DD, "D")], geared={DD})[1][TANK]
+        self.assertEqual([s["name"] for s in tank["sources"]], ["Lucent Echoes"])
+
+    def test_a_lucent_echoes_wearer_who_left_is_no_giver_of_it(self):
+        """The engine tells the wearers among all its records, and only the
+        fight's players can have given a copy."""
+        self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
+        self.tracker.seed(("220015",), DD, 0, "group")
+        rows = [self.row(TANK, "T"), self.row(DD, "D")]
+        alone = self.fields(rows, set_wearers={"Lucent Echoes": [TANK]})[1][TANK]
+        self.assertEqual(self.fields(rows, set_wearers={"Lucent Echoes": [TANK, HEALER]})[1][TANK], alone)
+
     def test_what_a_player_gave_nobody_else_has_no_row(self):
         """It is in their own hits; a set of that kind is among the worn."""
         self.hits(DD, 1000, range(10))

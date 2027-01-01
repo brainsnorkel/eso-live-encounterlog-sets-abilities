@@ -553,6 +553,14 @@ class TestFightFields(unittest.TestCase):
         self._assert_has_no_lucent(players["1"])
         self.assertEqual(players["2"]["buffs"], LUCENT_ALL_FIGHT)
 
+    def test_a_player_whose_gear_has_none_of_lucent_echoes_keeps_it(self):
+        """The log now and then names such a player as the caster of their
+        own copy, so where it gives their gear, the gear decides."""
+        for copies in ("1", ("2", "1")):
+            with self.subTest(copies=copies):
+                _entry, players = self._lucent({"1": copies, "2": "2"}, {"1": _armor(pieces=5)})
+                self.assertEqual(players["1"]["buffs"], LUCENT_ALL_FIGHT)
+
     def test_a_lucent_echoes_wearer_gets_none_from_anybody(self):
         """By their gear: a second wearer's copy, and one from before the log,
         which names no caster. The two versions of the set count together."""
