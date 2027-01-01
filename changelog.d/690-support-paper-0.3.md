@@ -1,2 +1,0 @@
-### Changed
-- **The second working paper is shorter and has a new name** (#690): [Good choices for ESO Trial Group composition](https://esologtail.com/research/trial-support-builds/), version 0.3, opens with what to run and why, with the data behind each choice. The figures are the same as before
