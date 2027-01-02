@@ -51,9 +51,24 @@ Which buffs a fight offers (choices). First the rows of the fight's own
 timeline that are measured on the group, with their bars as the engine
 measured them: what the strip shows is what the replay shows, and a rule of
 the player's own with a name the table below lacks is offered too, without
-an icon. Then the buffs of BUFFS that the fight's lines were read back for
-(fight_reread), when somebody has one from another player: most of them have
+an icon. Then the buffs that the fight's lines were read back for (READ,
+fight_reread), when somebody has one from another player: most of them have
 no row, since the default rules keep to what a group is asked to hold.
+
+What a read cannot know (NOT_READ). The read starts 10 s before the fight,
+so a copy gained earlier and not written again until the fight is over is
+not in it, and its player would stand there without the icon for the whole
+fight: the wrong answer to the very question asked. Held against the engine
+on 12 split logs (327 fights, scripts/check_replay_buffs.py), the read
+missed 37% of the players' time with Minor Protection, 27% with Lucent
+Echoes, 18% with Major Brutality and 11% with Aura of Pride, effects that
+stand for minutes without a line. Those four are not read back. They are
+offered where the timeline has a row for them (Lucent Echoes has one by
+default), which the engine measured over the whole log. Of the other 26 the
+read missed 1.8% (17,348 of 985,910 player-seconds), 8.4% at most (Minor
+Courage); and for 2.1% of the time it names another giver than the engine
+does, 24% of Minor Courage's, where two players keep one buff up and the
+log does not say whose copy a refresh belongs to.
 
 The table (BUFFS). A named buff is written under many ids: the one the game
 writes whoever gives it, and one for each skill or set that gives it (18 for
@@ -115,6 +130,17 @@ BUFFS: dict[str, tuple[tuple[int, ...], str]] = {
     "Minor Expedition": ((61735,), "ability_buff_minor_expedition"),
 }
 
+# The buffs a read of the fight's lines would miss for over a tenth of the
+# time a player has them (see the module): shown from a timeline row alone
+NOT_READ = frozenset({"Minor Protection", "Lucent Echoes", "Major Brutality", "Aura of Pride"})
+
+# (name, ids, icon) of each buff read back from a fight's lines, in the
+# table's order
+READ = tuple((name, ids, icon) for name, (ids, icon) in BUFFS.items() if name not in NOT_READ)
+
+# What the engine's timeline calls a unit the log does not name (unit 0)
+_NO_UNIT = "unknown"
+
 _BY_NAME = {name.casefold(): (name, icon) for name, (_ids, icon) in BUFFS.items()}
 
 
@@ -147,7 +173,8 @@ def known(name: str) -> tuple[str, str] | None:
 def choices(tracked: Iterable[dict], read: Sequence[Buff] = ()) -> list[Buff]:
     """The buffs a fight offers, in the order to list them (see the
     module): *tracked* the entry's timeline items, *read* the buffs read
-    back from its lines."""
+    back from its lines. A row names its givers as the engine's timeline
+    does: a pet by its own name, where a buff read back has its owner's."""
     offered, taken = [], set()
     for item in tracked:
         name = item.get("name") or ""
@@ -157,7 +184,8 @@ def choices(tracked: Iterable[dict], read: Sequence[Buff] = ()) -> list[Buff]:
         if not intervals or name.casefold() in taken:
             continue
         taken.add(name.casefold())
-        held = tuple(Held(iv.target, iv.source, iv.start_ms, iv.end_ms) for iv in intervals)
+        held = tuple(Held(iv.target, "" if iv.source == _NO_UNIT else iv.source, iv.start_ms, iv.end_ms)
+                     for iv in intervals)
         offered.append(Buff(name, (known(name) or ("", ""))[1], held, True))
     for buff in read:
         if buff.name.casefold() in taken:

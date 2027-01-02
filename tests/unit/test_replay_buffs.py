@@ -36,6 +36,15 @@ class TestTable(unittest.TestCase):
                 self.assertNotIn(ability_id, seen, name)
                 seen[ability_id] = name
 
+    def test_the_buffs_read_back_are_those_of_the_table_less_the_ones_a_read_mostly_misses(self):
+        read = [name for name, _ids, _icon in replay_buffs.READ]
+        self.assertEqual(read, [name for name in replay_buffs.BUFFS if name not in replay_buffs.NOT_READ])
+        self.assertLessEqual(replay_buffs.NOT_READ, set(replay_buffs.BUFFS))
+        self.assertIn("Major Resolve", read)
+        self.assertNotIn("Minor Protection", read)
+        self.assertEqual({name: ids for name, ids, _icon in replay_buffs.READ}["Minor Endurance"],
+                         (61704, 227123, 217662))
+
     def test_known_finds_a_buff_whatever_the_case(self):
         self.assertEqual(known("major slayer"), ("Major Slayer", "ability_buff_major_slayer"))
         self.assertIsNone(known("My own rule"))
@@ -62,6 +71,10 @@ class TestChoices(unittest.TestCase):
     def test_a_row_of_a_name_the_table_lacks_has_no_icon(self):
         tracked = [row("My rule", [(0, 9, None, "@a", "@b")])]
         self.assertEqual(choices(tracked)[0].icon, "")
+
+    def test_a_row_whose_giver_the_engine_could_not_name_has_none(self):
+        tracked = [row("Major Slayer", [(0, 9, None, "@a", "unknown")])]
+        self.assertEqual(choices(tracked)[0].held, (Held("@a", "", 0, 9),))
 
     def test_a_buff_read_back_comes_after_the_rows(self):
         tracked = [row("Major Slayer", [(0, 9, None, "@a", "@b")])]

@@ -109,6 +109,13 @@ def test_a_players_own_copy(tmp_path):
     assert held == {"Major Resolve": (Held(TWO, TWO, 1000, 5000),)}
 
 
+def test_a_buff_a_read_mostly_misses_is_not_read_back(tmp_path):
+    protection = replay_buffs.BUFFS["Minor Protection"][0][0]
+    held = buffs_in(tmp_path, buff(START + 1000, 2, 1, ability=protection), buff(START + 1000, 2, 1),
+                    buff(START + 5000, 2, 1, "FADED", ability=protection), buff(START + 5000, 2, 1, "FADED"))
+    assert held == {"Major Resolve": (Held(ONE, TWO, 1000, 5000),)}
+
+
 def test_two_givers_on_one_player_each_end_their_own(tmp_path):
     path, locator = log_of(
         tmp_path, buff(START + 1000, 2, 1), buff(START + 2000, 3, 1),

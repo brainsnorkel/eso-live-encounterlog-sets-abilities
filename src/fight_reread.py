@@ -147,7 +147,7 @@ from the same lines as the engine's finding, and so are the same
 (FightStates.deluge).
 
 The buffs (issue #678, replay_buffs). Most of the group's buffs have no row
-on the fight's timeline, so each buff of replay_buffs.BUFFS is read back from
+on the fight's timeline, so each buff of replay_buffs.READ is read back from
 the EFFECT_CHANGED lines on the fight's players (FightStates.buffs): who had
 it, from whom and for how long, in ms into the fight and clipped to it. The
 lines are kept as they pass and worked out at the end by the engine's own
@@ -169,9 +169,11 @@ a giver who is nobody's is "".
 - A fade in the tail counts for that too: the copy was up all through.
 
 scripts/check_replay_buffs.py holds them against the engine with the same
-buffs as rules. On 12 splits of October to December 2026 (nine trials, a
-dungeon, an arena and an Infinite Archive run; 327 fights), in player-seconds
-over all the buffs, 1,145,774 of them by the engine:
+buffs as rules. It was run with all 30 buffs of replay_buffs.BUFFS, on 12
+splits of October to December 2026 (nine trials, a dungeon, an arena and an
+Infinite Archive run; 327 fights), and four of them were left out of what is
+read for what it showed (replay_buffs.NOT_READ). In player-seconds over the
+30 buffs, 1,145,774 of them by the engine:
 
 - Who has it: 4.8% is missed (55,332 s) and 0.01% is too much. All but about
   100 s of the miss is the range's limit: a copy gained before it and not
@@ -179,28 +181,37 @@ over all the buffs, 1,145,774 of them by the engine:
   37% of Minor Protection, 27% of Lucent Echoes (a row of the timeline by
   default), 18% of Major Brutality, 11% of Aura of Pride, 8.4% of Minor
   Courage, 7.1% of Minor Force; Major Protection misses 2.2%, Major Resolve
-  1.8%, and 11 of the 30 nothing. By log it is 3 to 7% in the trials, 9% in the dungeon and
-  13 to 14% in the arena and the Archive, whose fights are short. Without the
-  copies told by their first lines it would be 7.7%. The PLAYER_INFO lines at
-  the pull name only Lucent Echoes of these (12% of what two logs missed),
-  and no giver, so they are not read for it.
-- From whom: 2.6% of the time is another giver's than the engine's, 23% for
-  Minor Courage and 11% for Major Brutality and Minor Protection. Of the
-  copies up at the pull that a fade told of, the engine has the same giver for
-  2,766 of 2,803; of those a refresh told of, for 247 of 505. In the
-  rest the engine still holds an older giver's copy, from before the range,
-  which the refreshes of the one named here came on top of.
+  1.8%, and 11 of the 30 nothing. By log it is 3 to 7% in the trials, 9% in
+  the dungeon and 13 to 14% in the arena and the Archive, whose fights are
+  short. Without the copies told by their first lines it would be 7.7%. The
+  PLAYER_INFO lines at the pull name only Lucent Echoes of these (12% of what
+  two logs missed), and no giver, so they are not read for it. A player who
+  has a buff for the whole fight and is shown without it is the wrong answer
+  to what the replay is asked, so the four that miss over a tenth are not
+  read: Minor Protection, Lucent Echoes, Major Brutality and Aura of Pride.
+  The 26 that are read miss 1.8% (17,348 of 985,910 s).
+- From whom: 2.6% of the time is another giver's than the engine's (2.1%
+  for the 26 read), 24% for Minor Courage and 11% for Major Brutality and
+  Minor Protection. Of the copies up at the pull that a fade told of, the
+  engine has the same giver for 2,766 of 2,803; of those a refresh told of,
+  for 247 of 505. In the rest the engine still holds an older giver's copy,
+  from before the range, which the refreshes of the one named here came on
+  top of.
 - How long a copy of an id can last, by which the tracker ends one whose
   fade was missed, is learnt here from the range as it is read and not from
   the log. Learning it from the whole range first would win 31 s.
 - No fight of the 12 logs began within 10 s of its zone's line, which drops
   the lead-in's buffs with the rest; the engine keeps a player's.
 
-They make a read 19% longer, 12.6 s to 15.0 s for the 327 fights, far more
-than the portals: in three trials one line in six was of such a buff, and
-about two thirds of the time goes to the tracker once the lines are read. For
-the 40 boss fights of 30 s or more with ten or more players the median went
-from 168 to 209 ms, and the longest from 512 to 682.
+The 26 make a read 17% longer, 12.9 s to 15.0 s for the 327 fights, far more
+than the portals: in three trials one line in six was of such a buff (of the
+30), and about two thirds of the time goes to the tracker once the lines are
+read. For the 40 boss fights of 30 s or more with ten or more players the
+median went from 168 to 210 ms, and the longest from 516 to 682. Leaving the
+four out won nothing that could be measured. What would: not reading a buff
+the fight's timeline has a row for (replay_buffs.choices takes the row), about
+45% of the buffs' lines in three trials with the default rules. It is not
+done.
 
 Measured on the 21-split sample (846 MB, 545 fights;
 scripts/check_fight_reread.py). The offsets held in all 545 fights, and
@@ -317,8 +328,8 @@ _DAMAGE = frozenset(result.encode("ascii") for result in KILLING_HIT_RESULTS)
 # The buffs read back (see the module): each a rule on the group, as the
 # engine's tracker takes them, and the ids whose lines are kept, a buff's own
 # and those whose fade ends a copy of it
-_BUFF_RULES = [Rule(name, frozenset(map(str, ids))) for name, (ids, _icon) in replay_buffs.BUFFS.items()]
-_BUFF_IDS = frozenset(b"%d" % ability for ids, _icon in replay_buffs.BUFFS.values() for ability in ids)
+_BUFF_RULES = [Rule(name, frozenset(map(str, ids))) for name, ids, _icon in replay_buffs.READ]
+_BUFF_IDS = frozenset(b"%d" % ability for _name, ids, _icon in replay_buffs.READ for ability in ids)
 _BUFF_LINES = _BUFF_IDS | {source.encode("ascii") for ability in _BUFF_IDS
                            for source in SOURCE_IDS.get(ability.decode("ascii"), ())}
 # Every effect whose lines are read for more than the states in them
@@ -894,7 +905,7 @@ class _Extractor:
             elif how == _DIED:
                 tracker.player_died(text[target])
         found = []
-        for index, (name, (_ids, icon)) in enumerate(replay_buffs.BUFFS.items()):
+        for index, (name, _ids, icon) in enumerate(replay_buffs.READ):
             # One bar for a giver's copies on a player, whichever id or pet
             # of theirs each is from, as the strip's (effect_rules._bars)
             bars: dict[tuple, list] = {}

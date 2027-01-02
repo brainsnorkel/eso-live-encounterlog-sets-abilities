@@ -43,9 +43,9 @@ import review_load
 from app_config import AppConfig
 from app_startup import build_analyzer
 from effect_rules import EffectTracker, parse_rules
-from replay_buffs import BUFFS
+from replay_buffs import READ
 
-RULES = "\n".join(f"{name} = {' '.join(map(str, ids))} on group" for name, (ids, _icon) in BUFFS.items())
+RULES = "\n".join(f"{name} = {' '.join(map(str, ids))} on group" for name, ids, _icon in READ)
 HAVE, MISSED, EXTRA = "both", "missed", "extra"
 
 
@@ -199,7 +199,7 @@ def main():
         print(f"{key}: {tally[key]}")
     for of in ("has it", "from whom"):
         print(f"\n{of}: player-seconds the engine has, % missed, % extra")
-        for name in [*BUFFS, None]:
+        for name in [*(name for name, _ids, _icon in READ), None]:
             have, missed, extra = (sum(ms for (o, w, n), ms in total.items() if (o, w) == (of, what)
                                        and name in (None, n)) for what in (HAVE, MISSED, EXTRA))
             if have + missed + extra:
