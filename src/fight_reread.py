@@ -173,7 +173,7 @@ a giver who is nobody's is "".
   every copy at it. Taken for a copy of nobody's, it gave one Sunspire log
   766 player-seconds of Major Protection that the engine does not have,
   against 958 that it has (the review of the pull request, on a log not
-  among the 12). With the rule, seven other Sunspire logs have nothing too
+  among the 12). With the rule, eight other Sunspire logs have nothing too
   much, and the three of them read both ways miss nothing more for it.
 
 scripts/check_replay_buffs.py holds them against the engine with the same
