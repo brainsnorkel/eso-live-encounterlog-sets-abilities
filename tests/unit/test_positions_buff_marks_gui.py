@@ -350,6 +350,97 @@ class TestItsPlace(CrowdTestCase):
         self.assertEqual(self.lies_on(canvas), [])
         return self.side_of(canvas)
 
+    def _move(self, canvas, places, t=0):
+        """The canvas's players at *places* at *t* ms, as a later moment has
+        them."""
+        view, w, h = canvas.projection(), canvas.width() / 2, canvas.height() / 2
+        units = [player(n, *view.map_of(w + x, h + y), role=ROLES[n % 3])
+                 for n, (x, y) in enumerate(places, start=1)]
+        canvas.set_scene(canvas.scene()._replace(t=t, units=tuple(units)))
+
+    def _sizes(self, tilted):
+        """(the icon's side, a mark's edge, how far under a mark's middle an
+        icon below it begins) on a canvas of these tests."""
+        from gui.positions_canvas import MARK_PLAYER, mark_edge
+        canvas = self.at([(0, 0)], tilted=tilted)
+        self.pick(canvas, 1)
+        box, point = self.the_box(canvas), canvas.point_of("1")
+        return box.width(), mark_edge(MARK_PLAYER, canvas.radius(), False), point.y() - box.bottom()
+
+    def test_it_keeps_a_side_for_a_second_of_the_fight(self):
+        """A player walks past another while the fight plays: the icon that
+        went below stays there for BUFF_DWELL_MS, so it never flickers, and
+        is above again after that, where there is room to spare. Scrubbed
+        back, it is placed afresh."""
+        from gui.positions_canvas import BUFF_DWELL_MS
+        for tilted in (False, True):
+            canvas = self.at([(0, 0), (3, -30)], tilted=tilted)
+            self.pick(canvas, 1)
+            self.assertEqual(self.side_of(canvas), "below")
+            self._move(canvas, [(0, 0), (200, 0)], t=BUFF_DWELL_MS - 1)
+            self.assertEqual(self.side_of(canvas), "below")
+            self._move(canvas, [(0, 0), (200, 0)], t=BUFF_DWELL_MS)
+            self.assertEqual(self.side_of(canvas), "above")
+            self._move(canvas, [(0, 0), (3, -30)], t=BUFF_DWELL_MS + 10)
+            self.assertEqual(self.side_of(canvas), "above")     # under the other's mark for now
+            self._move(canvas, [(0, 0), (3, -30)], t=BUFF_DWELL_MS - 500)
+            self.assertEqual(self.side_of(canvas), "below")
+
+    def test_it_goes_back_above_only_where_there_is_room_to_spare(self):
+        """Another player beside the place above it, which is free: with
+        less than BUFF_BACK_SHARE of an icon between them it stays below,
+        or it would be back and forth as the two move a little."""
+        from gui.positions_canvas import BUFF_BACK_SHARE
+        for tilted in (False, True):
+            side, edge, away = self._sizes(tilted)
+            for share, where in ((BUFF_BACK_SHARE - 0.2, "below"), (BUFF_BACK_SHARE + 0.2, "above")):
+                canvas = self.at([(0, 0), (3, -30)], tilted=tilted)
+                self.pick(canvas, 1)
+                self.assertEqual(self.side_of(canvas), "below")
+                self._move(canvas, [(0, 0), (side / 2 + edge + share * side, -away - side / 2)], t=9000)
+                self.assertFalse(canvas.piles())
+                self.assertEqual(self.side_of(canvas), where, (tilted, share))
+
+    def test_it_leaves_a_side_where_it_lies_deep_in_something(self):
+        """Below, with no room to spare above: a mark that comes to lie on
+        less than BUFF_KEEP_SHARE of it leaves it there, and one that lies
+        deeper sends it to the first free side."""
+        from gui.positions_canvas import BUFF_BACK_SHARE, BUFF_KEEP_SHARE
+        for tilted in (False, True):
+            side, edge, away = self._sizes(tilted)
+            beside = (side / 2 + edge + (BUFF_BACK_SHARE - 0.2) * side, -away - side / 2)
+            for share, where in ((BUFF_KEEP_SHARE - 0.2, "below"), (BUFF_KEEP_SHARE + 0.2, "above")):
+                canvas = self.at([(0, 0), (3, -30), (250, 0)], tilted=tilted)
+                self.pick(canvas, 1)
+                self.assertEqual(self.side_of(canvas), "below")
+                self._move(canvas, [(0, 0), beside, (0, away + side + edge - share * side)], t=9000)
+                self.assertFalse(canvas.piles())
+                self.assertEqual(self.side_of(canvas), where, (tilted, share))
+
+    def test_the_side_kept_is_forgotten_with_the_buff_the_holder_and_the_fight(self):
+        for forget in ("the buff", "the holder", "the fight"):
+            canvas = self.at([(0, 0), (3, -30)], tilted=False)
+            self.pick(canvas, 1)
+            self.assertEqual(self.side_of(canvas), "below")
+            if forget == "the buff":
+                canvas.set_buff(None)
+            elif forget == "the holder":
+                self.pick(canvas, 2)
+                canvas.layout()
+            else:
+                canvas.reset_view()
+            self._move(canvas, [(0, 0), (200, 0)])
+            self.pick(canvas, 1)
+            self.assertEqual(self.side_of(canvas), "above", forget)
+
+    def test_asking_twice_at_one_moment_gives_one_answer(self):
+        canvas = self.crowd(3, False)
+        self.pick(canvas, *range(1, 13))
+        first = canvas.buff_boxes()
+        self.assertEqual(canvas.buff_boxes(), first)
+        canvas.grab()
+        self.assertEqual(canvas.buff_boxes(), first)
+
     def test_under_the_canvass_top_it_is_below(self):
         for tilted in (False, True):
             canvas = self.at([(0, -400)], tilted=tilted)     # pinned to the top edge

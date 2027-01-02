@@ -232,10 +232,48 @@ selected one's, which no badge holds. To join everyone whose icon would lie on a
 neighbour as well left 65 and 60% of the players on their own in place of 85 and
 83% (47 and 36% of 75 and 63%), and a picture of badges no longer says where
 people stand. So the icon goes below the mark there, or beside it
-(_place_buffs), 21 to 30% of the time. The price is that it changes sides, 255 to 429 times a minute over the
-whole group if all have the buff, about as often as players join and leave the
-badges (176 to 422). Where no side is free, 6 to 10% of the time at 200% text,
-it lies under the marks: it hides no number and no ring.
+(_place_buffs), 21 to 30% of the time. Where no side is free, 6 to 10% of the
+time at 200% text, it lies under the marks: it hides no number and no ring.
+
+The side it keeps. Placed afresh at every frame, on the first free side, an
+icon changed sides 255 to 429 times a minute over the whole group if all have
+the buff, about as often as players join and leave the badges (176 to 422).
+Played on two real fights with Major Slayer picked (Lokkestiiz, 107 s, and
+Z'Maja, 183 s, at 30 frames a second), an icon of a player on their own
+changed sides 57 and 62 times a minute, and over half of those stays (60 and
+54%) were under a quarter of a second: it flickered. So the canvas remembers each
+icon's side from one layout to the next, and an icon:
+
+- keeps a side for BUFF_DWELL_MS of the fight's time after taking it, so it
+  cannot flicker. Scrubbed back, or on past that, it is free to move;
+- after that keeps it while nothing lies deeper in it than BUFF_KEEP_SHARE of
+  its width: under the edge of a mark that walks by it loses little, since
+  the marks are painted over it;
+- goes back above, the place a reader looks for it, once that is free with
+  BUFF_BACK_SHARE of its width to spare all round, and not sooner, or two
+  players side by side would send it back and forth;
+- and leaves a note or the view's buttons at once: those do not walk on.
+
+What that gave on the two fights, seen from above and in brackets in the
+isometric view, at 100% text:
+
+    ===========================  ================  ==============  ================
+    of a lone player's icon      changes a minute  under a second  on a thing
+    ===========================  ================  ==============  ================
+    afresh at every frame        57, 62 (54, 54)   91, 87%         1.5, 2.8% (3, 5%)
+    kept while its side is free  26, 37 (29, 23)   78, 78%         1.3, 2.3% (3, 4%)
+    as it is                     10, 9 (9, 7)      none            7, 10% (12, 12%)
+    always above                 none              none            16, 20% (23, 28%)
+    ===========================  ================  ==============  ================
+
+(Lokkestiiz first. 'Under a second': the share of the changes that came
+within a second of the one before. 'On a thing': the share of its time it
+touches another's mark or icon at all. At 200% text, as it is, on Z'Maja: 10
+changes a minute and 18%.) The memory is the
+canvas's own and not the moment's: the same moment reached by playing and by
+a jump can have an icon on two different sides, both of them free enough. It
+is forgotten with the buff, with the fight (reset_view), and for a player who
+joins a badge or loses the buff.
 
 In a badge each place has room for the icon over its member, whether they have
 the buff or not, so that a badge keeps its size as the buff comes and goes: 20 px
@@ -569,6 +607,12 @@ BUFF_PILE_SHARE = 2.3
 BUFF_LINE_PX = 2
 BUFF_DOUBLE = 1.5       # the double one is this many times as wide as the single one
 BUFF_GAP_PX = 1
+# The side an icon keeps (see the module): how deep in another thing it may
+# lie and stay, and the room round the place above before it goes back there,
+# both as shares of its width; and the time of the fight it stays at least
+BUFF_KEEP_SHARE = 0.5
+BUFF_BACK_SHARE = 0.5
+BUFF_DWELL_MS = 1000
 BUFF_ROW_PX = 4
 BUFF_ROLE_GAP_PX = 3
 TRACK_ALPHA = 0.13     # the health ring's track: decorative
@@ -1821,6 +1865,7 @@ class PositionsCanvas(QWidget):
         self._buff = None          # (the picked buff's icon, selection key -> BuffMark), #678
         self._buff_pictures: dict = {}   # side in the screen's pixels -> that icon so large
         self._buff_spots: dict = {}      # selection key -> its square, of the last layout()'s players on their own
+        self._buff_sides: dict = {}      # and its side of the mark (0 above, below, right, left), with since when
         self._moving = False       # whether the players' icons move: while the fight plays
         self._icon_size = ICON_SIZES[0]   # the players' icons', one of ICON_SIZES
         self._isometric = False    # Show's Isometric view (positions_tilt): the ground tilted
@@ -2004,6 +2049,7 @@ class PositionsCanvas(QWidget):
         if buff != self._buff:
             if buff is None or self._buff is None or buff[0] != self._buff[0]:
                 self._buff_pictures = {}
+                self._buff_sides = {}
             self._buff = buff
             self.update()
 
@@ -2069,6 +2115,7 @@ class PositionsCanvas(QWidget):
         self._zoom, self._shift = 1.0, (0.0, 0.0)
         self._carried = None
         self._press = None
+        self._buff_sides = {}   # another fight's units have the same keys
         if self._dragged:  # a reset in the middle of a drag ends it
             self._dragged = False
             self.unsetCursor()
@@ -2800,14 +2847,19 @@ class PositionsCanvas(QWidget):
         one where it lies least deep in another thing, and it is painted
         under the marks (see the module). The selected player's has the first
         choice, then the ticked ones', then by number, so which side one
-        takes does not hang on who is drawn over whom. A mark counts to where a damage shield's arc would end,
-        shield or not, so that no icon moves as one comes and goes."""
+        takes does not hang on who is drawn over whom. A mark counts to where
+        a damage shield's arc would end, shield or not, so that no icon moves
+        as one comes and goes. An icon placed at the last layout keeps its
+        side by the rules of 'The side it keeps' in the module, which is
+        what self._buff_sides is for: key -> (side, the scene's t when it
+        took it)."""
         marks = self._buff[1]
         ratio, selected = self.devicePixelRatioF(), self._scene.selected
         side, room = 2 * r + scaled_px(BUFF_LINE_PX), QRectF(self.rect())
         edges = {item.unit.key: portal_reach(item.unit.mark, r, item.unit.key == selected) if item.unit.inside
                  else mark_edge(item.unit.mark, r, item.unit.key == selected) for item in singles}
-        boxes = [box for box, _offset, _text in self.note_lines()] + self._overlay_taken()
+        fixed = [box for box, _offset, _text in self.note_lines()] + self._overlay_taken()
+        boxes = list(fixed)
         out: dict = {}
         around = [(item.unit.key, item.point.x(), item.point.y(), edges[item.unit.key]) for item in singles]
 
@@ -2827,22 +2879,58 @@ class PositionsCanvas(QWidget):
         having = [item for item in singles if item.unit.mark == MARK_PLAYER and item.unit.key in marks]
         having.sort(key=lambda item: (item.unit.key != selected, item.unit.key not in self._followed,
                                       item.unit.number))
+        def on_side(tried, places, key, at):
+            """(how deep, the box) of *key*'s icon on side *at* of *places*,
+            worked out once (*tried*); None where the canvas has no room
+            for it."""
+            if tried[at] is None:
+                left, top, up = places[at]
+                box = QRectF(round(left * ratio) / ratio, up(top * ratio) / ratio, side, side)
+                tried[at] = (depth(box, key), box) if room.contains(box) else ()
+            return tried[at] or None
+
+        def may_stay(there) -> bool:
+            """Whether the icon may stay *there* though something lies on
+            it: never on a note or the view's buttons, which do not move
+            away again."""
+            return there is not None and not any(there[1].intersects(other) for other in fixed)
+        sides: dict = {}
+        keep, back, now = BUFF_KEEP_SHARE * side, BUFF_BACK_SHARE * side, self._scene.t
         for item in having:
             key, x, y = item.unit.key, item.point.x(), item.point.y()
             away = edges[key] + scaled_px(BUFF_GAP_PX)
-            best = None
-            for left, top, up in ((x - side / 2, y - away - side, math.floor), (x - side / 2, y + away, math.ceil),
-                                  (x + away, y - side / 2, round), (x - away - side, y - side / 2, round)):
-                box = QRectF(round(left * ratio) / ratio, up(top * ratio) / ratio, side, side)
-                if not room.contains(box):
-                    continue
-                deep = depth(box, key)
-                if best is None or deep < best[0]:
-                    best = (deep, box)
-                if not deep:
-                    break
+            places = ((x - side / 2, y - away - side, math.floor), (x - side / 2, y + away, math.ceil),
+                      (x + away, y - side / 2, round), (x - away - side, y - side / 2, round))
+            tried = [None] * len(places)
+            # The side it had at the last layout, while it is not deep in
+            # anything there; from another side back above once there is
+            # room to spare (see the module, 'The side it keeps')
+            (kept, since), best = self._buff_sides.get(key, (None, now)), None
+            settled = not 0 <= now - since < BUFF_DWELL_MS
+            if kept is not None and not settled:
+                there = on_side(tried, places, key, kept)
+                if may_stay(there):
+                    best = (*there, kept)
+            if best is None and kept:
+                above = on_side(tried, places, key, 0)
+                if above is not None and not above[0] and not depth(
+                        above[1].adjusted(-back, -back, back, back), key):
+                    best = (*above, 0)
+            if best is None and kept is not None:
+                there = on_side(tried, places, key, kept)
+                if may_stay(there) and there[0] <= keep:
+                    best = (*there, kept)
+            if best is None:
+                for at in range(len(places)):
+                    there = on_side(tried, places, key, at)
+                    if there is not None and (best is None or there[0] < best[0]):
+                        best = (*there, at)
+                        if not there[0]:
+                            break
             boxes.append(best[1])
             out[key] = best[1]
+            sides[key] = (best[2], since if best[2] == kept else now)
+        self._buff_sides = sides
         return out
 
     def _member_buff(self, cell: QPointF) -> QRectF:
