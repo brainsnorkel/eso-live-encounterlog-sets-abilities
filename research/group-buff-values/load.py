@@ -28,8 +28,30 @@ def size_class(n):
     return "solo" if n <= 1 else "small" if n <= 4 else "large"
 
 
+def scans_the_list_does_not_name(paths):
+    """How many of the scans are of a log that data/_scanned.json does not name.
+
+    build() reads every scan in the folder. run_scan.py scans the logs of the list and then writes the list again
+    with the logs it scanned, so after a scan of part of the list (its limit, or a list somebody shortened) the
+    folder still holds the scans of the logs left out. They would go into every table beside the new ones, though
+    they may be of an earlier scan.py or under another salt, and formula/aab_holders.py, which reads the list, would
+    not have looked at their players. build() stops on any. The scans behind the paper's version 0.8 and their list
+    name the same 406 logs. A folder with no list is read as it is: run_scan.py never made its scans.
+    """
+    try:
+        with open(os.path.join(DATA, "_scanned.json"), encoding="utf-8") as fh:
+            named = {os.path.splitext(name)[0] for name in json.load(fh)["logs"]}
+    except FileNotFoundError:
+        return 0
+    return sum(os.path.splitext(os.path.basename(p))[0] not in named for p in paths)
+
+
 def build():
     paths = sorted(p for p in glob.glob(os.path.join(DATA, "*.npz")))
+    extra = scans_the_list_does_not_name(paths)
+    if extra:
+        raise SystemExit(f"data/ holds {extra} scans of logs that data/_scanned.json does not name: move them out, or "
+                         "name their logs in the list and scan again (README.md, Running the survey)")
     parts, fights, logs, players = [], [], [], []
     for li, p in enumerate(paths):
         base = os.path.splitext(os.path.basename(p))[0]

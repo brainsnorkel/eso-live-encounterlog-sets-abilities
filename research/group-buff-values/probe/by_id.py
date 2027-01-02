@@ -25,6 +25,8 @@ def main(folder, corpus, workers):
     sys.path.insert(0, folder); out = os.path.join(folder, "data", "_by_id.npy")
     meta = json.load(open(os.path.join(folder, "data", "_all_meta.json"), encoding="utf-8"))
     if not os.path.exists(out):
+        from local_inputs import salt
+        salt()            # the scanner's, before the pool starts: a worker that stops on a missing salt leaves the pool waiting for ever
         jobs = sorted(((folder, i, os.path.join(corpus, n + ".log")) for i, n in enumerate(meta["logs"])), key=lambda a: -os.path.getsize(a[2]))
         with Pool(workers) as pool: np.save(out, np.concatenate(list(pool.imap_unordered(one, jobs))))
     import pairs_lib; from watch import SRC_BITS, SRC_NAMES, SRC_PLACEBO

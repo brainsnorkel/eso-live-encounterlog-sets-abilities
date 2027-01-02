@@ -11,6 +11,10 @@ That holds for scans made from now on. The scans behind the paper's versions up 
 constant, and data/_salt beside them holds it so that their keys stay the same. It was a short string that a person
 could guess and was never kept secret, so a key from those scans, or from a table made from them, protects nobody:
 handle them as if they held the handles themselves, until the logs are scanned again under a drawn salt.
+
+A script with a pool of workers asks for both before the pool starts. Each of them stops the program (SystemExit)
+when it cannot answer, and a worker that stops takes its job with it: the pool starts another worker and waits for a
+result that never comes (measured on Python 3.13: the script hangs and prints the message once per worker).
 """
 import os
 import secrets

@@ -158,14 +158,28 @@ def holders(m, aab):
     """Whether each player of the scans holds Above and Beyond, by formula/out_aab.json.
 
     The file and the scans name a player by the same key only when both were made under the same salt
-    (local_inputs.salt). Under two salts no key is found. Every player would then count as no holder, every cap
-    would be 125 and the value tables would move without a word, so that stops here. Until the salt came out of
-    scan.py (January 2027) it was one constant and the two could not differ.
+    (local_inputs.salt), and the file knows a log's players only when formula/aab_holders.py read that log. A
+    player it does not know counts as no holder, with a cap of 125, so a file of another salt or of fewer logs
+    would move the value tables without a word. Two checks, log by log, stop that:
+
+    - a log of the scans that the file does not hold at all (the file is of another list of logs);
+    - a log whose players the file holds, none of them among the scans' players (another salt).
+
+    A player the file does not know is no sign by itself: it holds only those with a PLAYER_INFO line, 3,380 of the
+    7,271 players of version 0.8's scans, and two of the 406 logs have no such line. In those scans every other log
+    has at least one player in common. Until the salt came out of scan.py (January 2027) it was one constant.
     """
-    found = [aab.get(m["logs"][p["log"]], {}).get(p["key"]) for p in m["players"]]
-    if found and all(f is None for f in found):
-        raise SystemExit("formula/out_aab.json names none of the scans' players: it was made under another salt. "
-                         "Run formula/aab_holders.py again (README.md, Running the survey)")
+    logs = m["logs"]
+    absent = sum(name not in aab for name in logs)
+    if absent:
+        raise SystemExit(f"formula/out_aab.json does not hold {absent} of the scans' {len(logs)} logs: it was made "
+                         "from another list of logs. Run formula/aab_holders.py again (README.md, Running the survey)")
+    found = [aab[logs[p["log"]]].get(p["key"]) for p in m["players"]]
+    known = {logs[p["log"]] for p, f in zip(m["players"], found) if f is not None}
+    strange = sum(bool(aab[name]) and name not in known for name in logs)
+    if strange:
+        raise SystemExit(f"formula/out_aab.json names none of the scans' players in {strange} of {len(logs)} logs: it "
+                         "was made under another salt. Run formula/aab_holders.py again (README.md, Running the survey)")
     return np.array([f == 1 for f in found])
 
 

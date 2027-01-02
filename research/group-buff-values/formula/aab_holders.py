@@ -17,7 +17,7 @@ from multiprocessing import Pool
 HERE = os.path.dirname(os.path.abspath(__file__))
 SURVEY = os.path.dirname(HERE)
 sys.path.insert(0, SURVEY)
-from local_inputs import splits  # noqa: E402
+from local_inputs import salt, splits  # noqa: E402
 from scan import _anon  # noqa: E402
 
 AAB = b"263605"
@@ -54,6 +54,7 @@ def work(name):
 if __name__ == "__main__":
     names = json.load(open(os.path.join(SURVEY, "data", "_scanned.json"), encoding="utf-8"))["logs"]
     out = {}
+    splits(), salt()      # before the pool starts: a worker that stops on a missing one leaves the pool waiting for ever
     with Pool(int(sys.argv[1]) if len(sys.argv) > 1 else 4) as pool:
         for base, held in pool.imap_unordered(work, names):
             out[base] = held

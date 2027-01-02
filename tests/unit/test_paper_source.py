@@ -12,9 +12,15 @@ names, and the tools were written beside them.
 
 The patterns below catch the forms such things had in that working folder.
 They are a second guard, behind .gitignore and behind reading what is added:
-a name typed into a script in plain words passes every one of them."""
+a name typed into a script in plain words passes every one of them.
+
+The survey's own scripts read logs that no test has, so only what can go
+wrong before they read one is tested here: a script with a pool of workers
+has to stop when the logs' folder or the salt is missing, not hang."""
 
 import importlib.util
+import json
+import os
 import re
 import shutil
 import subprocess
@@ -128,6 +134,8 @@ class NothingPrivateTest(unittest.TestCase):
                 for known in KNOWN_PATHS:
                     text = text.replace(known, '')
                 self.assertIsNone(LOG_NAME.search(self.name(path)))
+                self.assertIsNone(PLAYER_KEY.search(self.name(path)))
+                self.assertNotIn('@', self.name(path))
                 self.assertIsNone(LOG_NAME.search(text))
                 self.assertIsNone(LOCAL_PATH.search(text))
                 self.assertIsNone(SALT_CONSTANT.search(text))
@@ -153,7 +161,8 @@ class NothingPrivateTest(unittest.TestCase):
         for path in ('SPLITS = "D:/esologs/splits"', r'C:\Users\somebody\logs', r'"E:\\logs\\splits"',
                      '/Users/somebody/logs', '/home/Somebody/logs', '/Volumes/disk/logs', '~/logs'):
             self.assertTrue(LOCAL_PATH.search(path), path)
-        for key in ('"players": ["3fa40e91b7c2", 4]', 'key_3fa40e91b7c2d455', '3fa40e91b7c2d4553fa40e91b7c2d4553fa40e91'):
+        for key in ('"players": ["3fa40e91b7c2", 4]', 'key_3fa40e91b7c2d455', '3fa40e91b7c2d4553fa40e91b7c2d4553fa40e91',
+                    'research/a-paper/out/3fa40e91b7c2.txt'):
             self.assertTrue(PLAYER_KEY.search(key), key)
         for salt in ('SALT = b"a salt"', "salt = 'a salt'", 'hashlib.sha1(b"a salt" + text)'):
             self.assertTrue(SALT_CONSTANT.search(salt), salt)
@@ -194,7 +203,7 @@ class SourceAndPublishedPageTest(unittest.TestCase):
                 shutil.copyfile(PAPER / name, tmp / 'paper' / name)
             for script in ('make_figures.py', 'build_paper.py'):
                 done = subprocess.run([sys.executable, '-X', 'utf8', script], cwd=tmp / 'paper',
-                                      capture_output=True, text=True, encoding='utf-8')
+                                      capture_output=True, text=True, encoding='utf-8', check=False)
                 self.assertEqual(done.returncode, 0, done.stderr[-2000:])
             figures = sorted(path.name for path in (PAPER / 'figures').glob('*.svg'))
             self.assertEqual(figures, sorted(path.name for path in (tmp / 'paper' / 'figures').iterdir()))
@@ -205,6 +214,74 @@ class SourceAndPublishedPageTest(unittest.TestCase):
                             'paper.md is not what the source builds; ' + here)
             self.assertTrue(_lf(tmp / 'paper' / 'paper.site.html') == _lf(PUBLISHED),
                             'the published page is not what the source builds; ' + here)
+
+    def test_the_markdown_edition_links_to_files_that_are_there(self):
+        """paper.md is read in the repository, where the blind pass's files
+        are not beside it as they are beside the page on the site."""
+        targets = re.findall(r'\]\(([^)\s]+)\)', _lf(PAPER / 'paper.md'))
+        beside = [target for target in targets if not target.startswith(('https://', '#'))]
+        self.assertGreater(len(beside), 0)           # the figures
+        for target in beside:
+            with self.subTest(target=target):
+                self.assertTrue((PAPER / target).is_file())
+        blind = [target for target in targets if '/blind-pass/' in target]
+        self.assertGreater(len(blind), 0)
+        for target in blind:
+            with self.subTest(target=target):
+                on_site = target.split('/research/', 1)[1]
+                self.assertTrue((REPO_ROOT / 'site' / 'research' / on_site).is_file())
+
+    def test_the_results_hold_what_only_version_06s_scan_gave(self):
+        """Two figures of the paper's section 4.11 come from a block that
+        zen_exploit_checks.py can make only beside version 0.6's scan, which
+        is not in the repository: the script keeps the block it finds."""
+        with open(SURVEY / 'out' / 'zen_exploit_checks.json', encoding='utf-8') as fh:
+            block = json.load(fh)['by_name']
+        self.assertEqual(sorted(block), ['12 vet trial', '2-4 vet'])
+
+
+class PoolScriptsTest(unittest.TestCase):
+    """A script that reads the logs with a pool of workers, run where the
+    logs' folder or the salt is missing. local_inputs.py stops the program
+    then, and a worker that stops leaves its pool waiting for a result that
+    never comes: the script has to ask before the pool starts."""
+
+    WAIT = 60     # seconds: a script that asks first is done in under one
+
+    def run_in_a_copy(self, script, files, settings, scans=()):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for name in files:
+                (tmp / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(SURVEY / name, tmp / name)
+            (tmp / 'data').mkdir()
+            (tmp / 'data' / '_scanned.json').write_text(json.dumps({'logs': ['a.log', 'b.log']}), encoding='utf-8')
+            for name in ('a.log', 'b.log'):      # one player each, so that a worker comes as far as keying them
+                (tmp / name).write_text('1,BEGIN_LOG,1,15,"NA Megaserver","en","eso.live.11.2"\n'
+                                        '2,UNIT_ADDED,1,PLAYER,T,1,0,F,1,1,"A Name","@handle1",7,50,3600,0,PLAYER_ALLY,T\n',
+                                        encoding='utf-8')
+            for name in scans:
+                (tmp / 'data' / name).write_bytes(b'')
+            env = {key: value for key, value in os.environ.items() if not key.startswith('BUFF_SURVEY_')}
+            env.update({key: value.replace('<tmp>', str(tmp)) for key, value in settings.items()})
+            try:
+                return subprocess.run([sys.executable, '-X', 'utf8', script, '2'], cwd=tmp, env=env, timeout=self.WAIT,
+                                      capture_output=True, text=True, encoding='utf-8', errors='replace',
+                                      check=False)
+            except subprocess.TimeoutExpired:
+                self.fail(f'{script} hangs when {sorted(settings) or "nothing"} is set')
+
+    def test_no_folder_of_logs(self):
+        done = self.run_in_a_copy('glyphic_pulses.py', ['glyphic_pulses.py', 'local_inputs.py'], {})
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn('BUFF_SURVEY_SPLITS', done.stderr)
+
+    @unittest.skipUnless(importlib.util.find_spec('numpy'), 'scan.py, which keys the players, needs numpy')
+    def test_scans_and_no_salt(self):
+        files = ['formula/aab_holders.py', 'local_inputs.py', 'scan.py', 'outlast.py', 'watch.py']
+        done = self.run_in_a_copy('formula/aab_holders.py', files, {'BUFF_SURVEY_SPLITS': '<tmp>'}, scans=['a.npz'])
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn('_salt', done.stderr)
 
 
 if __name__ == '__main__':

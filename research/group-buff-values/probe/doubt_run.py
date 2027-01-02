@@ -12,6 +12,8 @@ def one(a):
     n = 1 + max((f["session"] for f in meta["fights"]), default=0)
     return i, n, meta["doubt"]
 if __name__ == "__main__":
+    from local_inputs import salt
+    salt()                # before the pool starts: a worker that stops on a missing salt leaves the pool waiting for ever
     logs = json.load(open(os.path.join(R, "data", "_all_meta.json"), encoding="utf-8"))["logs"]
     jobs = sorted(((i, os.path.join(sys.argv[1], n + ".log")) for i, n in enumerate(logs)), key=lambda a: -os.path.getsize(a[1]))
     out, many = [], 0

@@ -69,7 +69,10 @@ python -X utf8 probe/gap_in_bands.py > out/gap_in_bands.txt         # section 5.
 
 - `knife_scan.py` and `glyphic_pulses.py` read only the logs, so their outputs change only when the logs do.
 - `run_chain.py` writes its reports to `out/`, and what a step prints beside its report to `logs/`.
-- `zen_exploit_checks.py` also reads version 0.6's scan, as `data_paper_v06/`, for one block of its output (`by_name`). Without that scan, keep the block from the `out/zen_exploit_checks.json` that is here.
+- `zen_exploit_checks.py` also reads version 0.6's scan, as `data_paper_v06/`, for one block of its output (`by_name`), which the paper's section 4.11 takes two figures from. Without that scan it keeps the block of the `out/zen_exploit_checks.json` that is here, and says so.
+- `run_scan.py` writes the list again with the logs it scanned. After a scan of part of the list (its second argument, a limit), `data/` still holds the scans of the other logs, and the next step stops and says how many: the tables are made from every scan in the folder, so the folder and the list have to name the same logs. For a trial scan of a few logs, use a copy of this folder with an empty `data/`.
+- `uplift.py` stops when `formula/out_aab.json` does not hold one of the scans' logs, or names none of a log's players: it is then of another list or another salt, and `formula/aab_holders.py` has to run again.
+- A script with a pool of workers asks for the logs' folder and the salt before the pool starts, and stops with a message when one is missing.
 
 ### What the chain does not make
 

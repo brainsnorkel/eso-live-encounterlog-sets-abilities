@@ -37,6 +37,7 @@ def work(name):
 if __name__ == "__main__":
     with open(os.path.join(DATA, "_scanned.json"), encoding="utf-8") as fh:
         logs = json.load(fh)["logs"]
+    splits()              # before the pool starts: a worker that stops on a missing folder leaves the pool waiting for ever
     with Pool(int(sys.argv[1]) if len(sys.argv) > 1 else 6) as pool:
         res = {k: v for k, v in pool.map(work, logs, chunksize=1) if v}
     with open(os.path.join(DATA, "_glyphic_pulses.pkl"), "wb") as fh:

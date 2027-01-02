@@ -867,6 +867,9 @@ def main():
     head_md = [f"# {meta['title']}", "", f"**{meta['subtitle']}**", "", f"{meta['byline']}  ", f"{meta['version']}  ", f"*{meta['status']}*  ",
                f"Online: <{meta['online']}> · questions and corrections: <{meta['discuss']}>", ""]
     md = "\n".join(head_md) + re.sub(r"^\[\[figure:([\w-]+)\|(.*)\]\][ \t]*$", figure_md, body, flags=re.M)
+    # The blind pass's files are beside the page on the site, not beside this file: the page links to them as they
+    # are, and the Markdown edition, read in the repository, by their address (the figures are in this folder).
+    md = md.replace("](blind-pass/", f"]({meta['online']}blind-pass/")
     with open(os.path.join(HERE, "paper.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(md.rstrip() + "\n")
 
