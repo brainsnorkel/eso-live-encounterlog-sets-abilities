@@ -167,6 +167,14 @@ a giver who is nobody's is "".
   with this rule. Nothing is said of a player who came or left in the range
   before the line.
 - A fade in the tail counts for that too: the copy was up all through.
+- A fade that names no unit (unit 0) tells of such a copy only as the first
+  line of the buff on that player. After another giver's line it is the end
+  of that giver's copy, which the game also writes so, and the tracker ends
+  every copy at it. Taken for a copy of nobody's, it gave one Sunspire log
+  766 player-seconds of Major Protection that the engine does not have,
+  against 958 that it has (the review of the pull request, on a log not
+  among the 12). With the rule, seven other Sunspire logs have nothing too
+  much, and the three of them read both ways miss nothing more for it.
 
 scripts/check_replay_buffs.py holds them against the engine with the same
 buffs as rules. It was run with all 30 buffs of replay_buffs.BUFFS, on 12
@@ -944,7 +952,10 @@ class _Extractor:
             elif target not in came and copy[1] in _BUFF_IDS:
                 on = copy[:2]
                 if how == b"FADED":
-                    faded.setdefault(on, []).append(copy[2])
+                    # Unit 0's fade after another's line ends that one's copy
+                    # (effect_rules.copy_change): no copy of nobody's
+                    if copy[2] != b"0" or on not in led:
+                        faded.setdefault(on, []).append(copy[2])
                 elif how == b"UPDATED" and on not in led:
                     updated[on] = copy[2]
                 led.add(on)

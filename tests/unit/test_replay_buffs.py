@@ -88,6 +88,22 @@ class TestChoices(unittest.TestCase):
         self.assertEqual(len(offered), 1)
         self.assertTrue(offered[0].row)
 
+    def test_a_row_of_a_buff_with_a_wearers_own_id_takes_the_copies_it_lacks_from_the_read(self):
+        """The default rule for Powerful Assault has the id others get, not
+        the wearer's own."""
+        tracked = [row("Powerful Assault", [(1000, 9000, None, "@a", "@w"), (1000, 9000, None, "@b", "@w")])]
+        read = (Buff("Powerful Assault", "ability_healer_019",
+                     (Held("@a", "@w", 1000, 8000), Held("@w", "@w", 1000, 9000)), False),)
+        (offered,) = choices(tracked, read)
+        self.assertTrue(offered.row)
+        self.assertEqual(offered.held, (Held("@a", "@w", 1000, 9000), Held("@b", "@w", 1000, 9000),
+                                        Held("@w", "@w", 1000, 9000)))
+
+    def test_a_row_of_a_buff_of_one_id_takes_nothing_from_the_read(self):
+        tracked = [row("Major Resolve", [(0, 9, None, "@a", "@b")])]
+        read = (buff([("@a", "@b", 0, 5), ("@c", "@c", 0, 9)]),)
+        self.assertEqual(choices(tracked, read)[0].held, (Held("@a", "@b", 0, 9),))
+
     def test_a_buff_read_back_that_nobody_gave_another_is_left_out(self):
         read = (buff([("@a", "@a", 0, 9), ("@b", "", 0, 9)]),)
         self.assertEqual(choices([], read), [])

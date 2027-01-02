@@ -53,7 +53,11 @@ measured them: what the strip shows is what the replay shows, and a rule of
 the player's own with a name the table below lacks is offered too, without
 an icon. Then the buffs that the fight's lines were read back for (READ,
 fight_reread), when somebody has one from another player: most of them have
-no row, since the default rules keep to what a group is asked to hold.
+no row, since the default rules keep to what a group is asked to hold. A row
+of a buff that the table gives several ids may be of a rule with one of them:
+the default rule for Powerful Assault has the id the others get, and a wearer
+would stand without the icon while they have the set's buff. Such a row takes
+from the read the copies of each player and giver it has none of.
 
 What a read cannot know (NOT_READ). The read starts 10 s before the fight,
 so a copy gained earlier and not written again until the fight is over is
@@ -175,7 +179,7 @@ def choices(tracked: Iterable[dict], read: Sequence[Buff] = ()) -> list[Buff]:
     module): *tracked* the entry's timeline items, *read* the buffs read
     back from its lines. A row names its givers as the engine's timeline
     does: a pet by its own name, where a buff read back has its owner's."""
-    offered, taken = [], set()
+    offered, taken = [], {}
     for item in tracked:
         name = item.get("name") or ""
         intervals = item.get("intervals") or ()
@@ -183,15 +187,22 @@ def choices(tracked: Iterable[dict], read: Sequence[Buff] = ()) -> list[Buff]:
             continue
         if not intervals or name.casefold() in taken:
             continue
-        taken.add(name.casefold())
+        taken[name.casefold()] = len(offered)
         held = tuple(Held(iv.target, "" if iv.source == _NO_UNIT else iv.source, iv.start_ms, iv.end_ms)
                      for iv in intervals)
         offered.append(Buff(name, (known(name) or ("", ""))[1], held, True))
     for buff in read:
-        if buff.name.casefold() in taken:
-            continue
-        if any(h.source and h.source != h.target for h in buff.held):
-            taken.add(buff.name.casefold())
+        at = taken.get(buff.name.casefold())
+        if at is not None:
+            row = offered[at]
+            if row.row and len(BUFFS.get(row.name, ((), ""))[0]) > 1:
+                # The row's rule may lack an id (see the module): the copies
+                # of a player and a giver it has none of come from the read
+                pairs = {(held.target, held.source) for held in row.held}
+                offered[at] = row._replace(held=row.held + tuple(
+                    held for held in buff.held if (held.target, held.source) not in pairs))
+        elif any(h.source and h.source != h.target for h in buff.held):
+            taken[buff.name.casefold()] = len(offered)
             offered.append(buff)
     return offered
 

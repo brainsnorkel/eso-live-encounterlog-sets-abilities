@@ -281,6 +281,23 @@ def test_a_player_who_came_in_the_range_had_nothing_before(tmp_path):
     assert held == {"Major Resolve": (Held(THREE, TWO, 6000, 8000),)}
 
 
+NOBODY = "0,0/0,0/0,0/0,0/0,0/0,0,0.0000,0.0000,0.0000"     # unit 0, as the log writes it
+
+
+def test_a_fade_from_no_unit_ends_the_copy_a_player_gave(tmp_path):
+    """The game writes some fades of a named giver's copy with no source;
+    that is no copy of nobody's from before the range."""
+    path, locator = log_of(tmp_path, buff(START + 3000, 2, 1), buff(START + 6000, NOBODY, 1, "FADED"))
+    (found,) = read(locator, path).buffs
+    assert found.held == (Held(ONE, TWO, 3000, 6000),)
+    engine_agrees(path, found.held)
+
+
+def test_a_fade_from_no_unit_with_no_line_before_it_tells_of_a_copy_from_before(tmp_path):
+    held = buffs_in(tmp_path, buff(START + 6000, NOBODY, 1, "FADED"))
+    assert held == {"Major Resolve": (Held(ONE, "", 0, 6000),)}
+
+
 def test_a_refresh_by_another_while_a_copy_stands_is_no_copy_from_before(tmp_path):
     """The game writes a new giver's cast as a refresh while another's copy
     is up: the engine passes it over, and a fade by that giver ends the
