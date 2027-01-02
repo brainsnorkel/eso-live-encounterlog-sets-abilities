@@ -436,11 +436,20 @@ class TestItsPlace(CrowdTestCase):
 
     def test_a_name_keeps_off_it(self):
         """The selected player's name goes to their right; the icon of one
-        who stands there, over their mark, is not under it."""
-        canvas = self.at([(0, 0), (45, 25)], tilted=False, selected="1")
-        (before,) = self.names(canvas)
-        self.pick(canvas, 2)
-        self.assertTrue(before.intersects(self.the_box(canvas, "2")))
+        who stands there, over their mark, is not under it. Where the name
+        is depends on the system's font, so the other player is stood under
+        wherever it is."""
+        alone = self.at([(0, 0)], tilted=False, selected="1")
+        (name,) = self.names(alone)
+        x, y = name.center().x() - alone.width() / 2, name.center().y() - alone.height() / 2
+        for down in range(20, 45, 3):
+            canvas = self.at([(0, 0), (x, y + down)], tilted=False, selected="1")
+            (before,) = self.names(canvas)
+            self.pick(canvas, 2)
+            if before.intersects(self.the_box(canvas, "2")):
+                break
+        else:
+            self.fail("nowhere would the icon stand under the name")
         (after,) = self.names(canvas)
         self.assertFalse(after.intersects(self.the_box(canvas, "2")))
 
