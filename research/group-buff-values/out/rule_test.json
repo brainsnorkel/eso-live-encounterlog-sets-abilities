@@ -1,0 +1,431 @@
+{
+ "Minor Courage": {
+  "both, came on": {
+   "n": 9877,
+   "logs": 236,
+   "people": 1427,
+   "factor": 1.0351266718258405,
+   "lo": 1.0336282759678797,
+   "hi": 1.036515919640304,
+   "exactly_one": 0.06925179710438392
+  },
+  "both, went": {
+   "n": 9113,
+   "logs": 216,
+   "people": 1356,
+   "factor": 1.0262776370868127,
+   "lo": 1.0253432200096313,
+   "hi": 1.0270750864095828,
+   "exactly_one": 0.07626467683529024
+  },
+  "false, on through a death": {
+   "n": 55,
+   "logs": 20,
+   "people": 23,
+   "factor": 1.002938295769928,
+   "lo": 1.0,
+   "hi": 1.0401322615021693,
+   "exactly_one": 0.2909090909090909
+  },
+  "false, on since a build line": {
+   "n": 36,
+   "logs": 13,
+   "people": 15,
+   "factor": 1.0001896960641168,
+   "lo": 1.0,
+   "hi": 1.003862068924122,
+   "exactly_one": 0.2222222222222222
+  },
+  "false, all": {
+   "n": 91,
+   "logs": 31,
+   "people": 38,
+   "factor": 1.0026160889833793,
+   "lo": 1.0,
+   "hi": 1.0074016276094273,
+   "exactly_one": 0.26373626373626374
+  },
+  "found, went after a death": {
+   "n": 0
+  },
+  "found, went after a build line": {
+   "n": 0
+  }
+ },
+ "Major Berserk": {
+  "both, came on": {
+   "n": 5003,
+   "logs": 180,
+   "people": 1086,
+   "factor": 1.0747950846003873,
+   "lo": 1.0726850918902875,
+   "hi": 1.0765685821304924,
+   "exactly_one": 0.004997001798920648
+  },
+  "both, went": {
+   "n": 5580,
+   "logs": 175,
+   "people": 1221,
+   "factor": 1.0631410784064335,
+   "lo": 1.0615256356656548,
+   "hi": 1.06471618306787,
+   "exactly_one": 0.005017921146953405
+  },
+  "false, on through a death": {
+   "n": 41,
+   "logs": 7,
+   "people": 7,
+   "factor": 1.0012612534365368,
+   "lo": 1.0,
+   "hi": 1.0028203062969987,
+   "exactly_one": 0.34146341463414637
+  },
+  "false, on since a build line": {
+   "n": 0
+  },
+  "false, all": {
+   "n": 41,
+   "logs": 7,
+   "people": 7,
+   "factor": 1.0012612534365368,
+   "lo": 1.0,
+   "hi": 1.0028203062969987,
+   "exactly_one": 0.34146341463414637
+  },
+  "found, went after a death": {
+   "n": 0
+  },
+  "found, went after a build line": {
+   "n": 0
+  }
+ },
+ "Major Savagery": {
+  "both, came on": {
+   "n": 1400,
+   "logs": 150,
+   "people": 288,
+   "factor": 1.0254499739429606,
+   "lo": 1.0198372324276834,
+   "hi": 1.0295745286286877,
+   "exactly_one": 0.1
+  },
+  "both, went": {
+   "n": 840,
+   "logs": 109,
+   "people": 182,
+   "factor": 1.002968169759231,
+   "lo": 1.0,
+   "hi": 1.0147754139807186,
+   "exactly_one": 0.13333333333333333
+  },
+  "false, on through a death": {
+   "n": 19
+  },
+  "false, on since a build line": {
+   "n": 3
+  },
+  "false, all": {
+   "n": 22,
+   "logs": 7,
+   "people": 7,
+   "factor": 1.0085527894276123,
+   "lo": 1.0,
+   "hi": 1.0611680916044746,
+   "exactly_one": 0.18181818181818182
+  },
+  "found, went after a death": {
+   "n": 1
+  },
+  "found, went after a build line": {
+   "n": 0
+  }
+ },
+ "Major Prophecy": {
+  "both, came on": {
+   "n": 311,
+   "logs": 68,
+   "people": 86,
+   "factor": 1.0126050419544284,
+   "lo": 1.0,
+   "hi": 1.0314825381910364,
+   "exactly_one": 0.26366559485530544
+  },
+  "both, went": {
+   "n": 255,
+   "logs": 48,
+   "people": 62,
+   "factor": 1.0,
+   "lo": 1.0,
+   "hi": 1.0047296432910573,
+   "exactly_one": 0.32941176470588235
+  },
+  "false, on through a death": {
+   "n": 44,
+   "logs": 13,
+   "people": 14,
+   "factor": 1.0064233387889001,
+   "lo": 1.0,
+   "hi": 1.0253726643838517,
+   "exactly_one": 0.20454545454545456
+  },
+  "false, on since a build line": {
+   "n": 27,
+   "logs": 7,
+   "people": 8,
+   "factor": 1.0178310439521385,
+   "lo": 1.0056133054501553,
+   "hi": 1.0297707433889363,
+   "exactly_one": 0.037037037037037035
+  },
+  "false, all": {
+   "n": 71,
+   "logs": 20,
+   "people": 22,
+   "factor": 1.0085632728752474,
+   "lo": 1.0016662699118197,
+   "hi": 1.0239363830787525,
+   "exactly_one": 0.14084507042253522
+  },
+  "found, went after a death": {
+   "n": 1
+  },
+  "found, went after a build line": {
+   "n": 0
+  }
+ },
+ "Lucent Echoes": {
+  "both, came on": {
+   "n": 1404,
+   "logs": 146,
+   "people": 538,
+   "factor": 1.0573001499208665,
+   "lo": 1.0561146590916002,
+   "hi": 1.0590632551287855,
+   "exactly_one": 0.03133903133903134
+  },
+  "both, went": {
+   "n": 1476,
+   "logs": 162,
+   "people": 577,
+   "factor": 1.0484117871779797,
+   "lo": 1.0453896019068751,
+   "hi": 1.0509892401990573,
+   "exactly_one": 0.03726287262872629
+  },
+  "false, on through a death": {
+   "n": 0
+  },
+  "false, on since a build line": {
+   "n": 0
+  },
+  "false, all": {
+   "n": 0
+  },
+  "found, went after a death": {
+   "n": 44,
+   "logs": 32,
+   "people": 39,
+   "factor": 1.054183568652226,
+   "lo": 1.0,
+   "hi": 1.0567023340299573,
+   "exactly_one": 0.25
+  },
+  "found, went after a build line": {
+   "n": 1
+  }
+ },
+ "Seething Fury": {
+  "both, came on": {
+   "n": 28,
+   "logs": 11,
+   "people": 12,
+   "factor": 1.0387022450245607,
+   "lo": 1.0007133707059646,
+   "hi": 1.0687382867066293,
+   "exactly_one": 0.10714285714285714
+  },
+  "both, went": {
+   "n": 54,
+   "logs": 18,
+   "people": 18,
+   "factor": 1.0232992077007304,
+   "lo": 1.0073898859882413,
+   "hi": 1.0835915349303733,
+   "exactly_one": 0.09259259259259259
+  },
+  "false, on through a death": {
+   "n": 394,
+   "logs": 65,
+   "people": 85,
+   "factor": 1.0135307788377934,
+   "lo": 1.0076498295966083,
+   "hi": 1.0186975332597512,
+   "exactly_one": 0.1598984771573604
+  },
+  "false, on since a build line": {
+   "n": 135,
+   "logs": 31,
+   "people": 36,
+   "factor": 1.0173102523155735,
+   "lo": 1.0083967463166852,
+   "hi": 1.0369361174722178,
+   "exactly_one": 0.1925925925925926
+  },
+  "false, all": {
+   "n": 529,
+   "logs": 83,
+   "people": 118,
+   "factor": 1.013821880100588,
+   "lo": 1.0088657899561666,
+   "hi": 1.0206934390103963,
+   "exactly_one": 0.16824196597353497
+  },
+  "found, went after a death": {
+   "n": 0
+  },
+  "found, went after a build line": {
+   "n": 0
+  }
+ },
+ "Bound Armaments": {
+  "both, came on": {
+   "n": 17
+  },
+  "both, went": {
+   "n": 7
+  },
+  "false, on through a death": {
+   "n": 78,
+   "logs": 19,
+   "people": 22,
+   "factor": 1.001296298693672,
+   "lo": 1.0,
+   "hi": 1.0063221166333778,
+   "exactly_one": 0.2692307692307692
+  },
+  "false, on since a build line": {
+   "n": 102,
+   "logs": 9,
+   "people": 10,
+   "factor": 1.000857558304115,
+   "lo": 1.0,
+   "hi": 1.0095710383824748,
+   "exactly_one": 0.20588235294117646
+  },
+  "false, all": {
+   "n": 180,
+   "logs": 27,
+   "people": 32,
+   "factor": 1.0009470240365075,
+   "lo": 1.0,
+   "hi": 1.005098324818769,
+   "exactly_one": 0.23333333333333334
+  },
+  "found, went after a death": {
+   "n": 0
+  },
+  "found, went after a build line": {
+   "n": 0
+  }
+ },
+ "Major Resolve": {
+  "both, came on": {
+   "n": 4964,
+   "logs": 281,
+   "people": 1362,
+   "factor": 1.0011000130005656,
+   "lo": 1.0008954008609925,
+   "hi": 1.0016458969581696,
+   "exactly_one": 0.2908944399677679
+  },
+  "both, went": {
+   "n": 5258,
+   "logs": 288,
+   "people": 1369,
+   "factor": 0.999405634139887,
+   "lo": 0.9991594206796041,
+   "hi": 1.0,
+   "exactly_one": 0.2919360973754279
+  },
+  "false, on through a death": {
+   "n": 58,
+   "logs": 12,
+   "people": 12,
+   "factor": 1.0,
+   "lo": 1.0,
+   "hi": 1.002893309224591,
+   "exactly_one": 0.3448275862068966
+  },
+  "false, on since a build line": {
+   "n": 2
+  },
+  "false, all": {
+   "n": 60,
+   "logs": 13,
+   "people": 13,
+   "factor": 1.0,
+   "lo": 1.0,
+   "hi": 1.0052502940551769,
+   "exactly_one": 0.3333333333333333
+  },
+  "found, went after a death": {
+   "n": 0
+  },
+  "found, went after a build line": {
+   "n": 0
+  }
+ },
+ "Minor Protection": {
+  "both, came on": {
+   "n": 2616,
+   "logs": 194,
+   "people": 795,
+   "factor": 1.001066333229503,
+   "lo": 1.0007914568505083,
+   "hi": 1.001634407664595,
+   "exactly_one": 0.3119266055045872
+  },
+  "both, went": {
+   "n": 2787,
+   "logs": 207,
+   "people": 804,
+   "factor": 0.999599439215036,
+   "lo": 0.9991473017664986,
+   "hi": 1.0,
+   "exactly_one": 0.3455328310010764
+  },
+  "false, on through a death": {
+   "n": 27,
+   "logs": 9,
+   "people": 9,
+   "factor": 1.0222412309839375,
+   "lo": 0.9782276143821897,
+   "hi": 1.0333365231948484,
+   "exactly_one": 0.07407407407407407
+  },
+  "false, on since a build line": {
+   "n": 24,
+   "logs": 4,
+   "people": 5,
+   "factor": 1.002581652426242,
+   "lo": NaN,
+   "hi": NaN,
+   "exactly_one": 0.25
+  },
+  "false, all": {
+   "n": 51,
+   "logs": 13,
+   "people": 14,
+   "factor": 1.0088126158565842,
+   "lo": 1.0004058819656778,
+   "hi": 1.0225413447916112,
+   "exactly_one": 0.1568627450980392
+  },
+  "found, went after a death": {
+   "n": 0
+  },
+  "found, went after a build line": {
+   "n": 0
+  }
+ }
+}

@@ -1,0 +1,41 @@
+* = another copy came first. By sign, all effects
+  listed > DIED*                                                     n= 216 logs= 38 median  0.90  gone  31%, control on  20%, control came  83% -> had gone  16%
+  listed > LISTED*                                                   n= 216 logs= 57 median  0.93  gone  23%, control on  20%, control came  81% -> had gone   5%
+  death > UPDATED                                                    n=  95 logs= 29 median  0.85  gone  34%, control on  21%, control came  80% -> had gone  21%
+  death > UPDATED*                                                   n=  70 logs= 22 median  0.66  gone  44%, control on  21%, control came  85% -> had gone  36%
+  listed > FADED*                                                    n=  53 logs=  7 median  0.98  gone  15%, control on  20%, control came  83% -> had gone   0%
+  death > DIED*                                                      n=  43 logs= 15 median  0.98  gone  33%, control on  22%, control came  82% -> had gone  17%
+  death > LISTED*                                                    n=  39 logs= 17 median  0.99  gone  18%, control on  18%, control came  85% -> had gone   0%
+By id of the stretch and sign
+  Calculated Defense 263873  listed > LISTED                         n=  11 logs=  4 median  1.00  gone  36%, control on  24%, control came  77% -> had gone  23%
+  Magical Banner 217705  listed > LISTED                             n=   5 logs=  1 median  1.07  gone   0%, control on  19%, control came  71% -> had gone   0%
+  Magical Banner 227123  listed > LISTED                             n=   5 logs=  1 median  1.07  gone   0%, control on  19%, control came  71% -> had gone   0%
+  Magical Banner 227030  listed > LISTED                             n=   5 logs=  1 median  1.07  gone   0%, control on  19%, control came  71% -> had gone   0%
+  Magical Banner 227120  listed > LISTED                             n=   5 logs=  1 median  1.07  gone   0%, control on  19%, control came  71% -> had gone   0%
+  Magical Banner 227600  listed > LISTED                             n=   5 logs=  1 median  1.07  gone   0%, control on  19%, control came  71% -> had gone   0%
+  Magical Banner 227085  listed > LISTED                             n=   5 logs=  1 median  1.07  gone   0%, control on  19%, control came  71% -> had gone   0%
+  Magical Banner 217699  listed > LISTED                             n=   5 logs=  1 median  1.07  gone   0%, control on  19%, control came  71% -> had gone   0%
+  Major Berserk 267420  listed > DIED                                n=  35 logs=  3 median  0.95  gone   6%, control on  14%, control came  90% -> had gone   0%
+  Major Berserk 267420  listed > FADED                               n=  29 logs=  3 median  1.00  gone   7%, control on  17%, control came  89% -> had gone   0%
+  Major Berserk 267420  listed > LISTED                              n=  16 logs=  5 median  0.93  gone   6%, control on  15%, control came  90% -> had gone   0%
+  Major Brutality 183049  listed > LISTED                            n=  10 logs=  7 median  0.99  gone   0%, control on  11%, control came  80% -> had gone   0%
+  Merciless Charge 99787  listed > DIED                              n=   5 logs=  3 median  1.00  gone  40%, control on  24%, control came  39% -> had gone 100%
+  Minor Berserk 267570  listed > DIED                                n=  61 logs=  9 median  0.77  gone  33%, control on  23%, control came  85% -> had gone  16%
+  Minor Berserk 267570  listed > LISTED                              n=  43 logs= 10 median  0.91  gone  21%, control on  23%, control came  85% -> had gone   0%
+  Minor Berserk 267570  listed > FADED                               n=  15 logs=  3 median  1.00  gone  33%, control on  23%, control came  85% -> had gone  16%
+  Minor Berserk 80481  listed > DIED                                 n=  13 logs=  6 median  1.00  gone  38%, control on  20%, control came  86% -> had gone  28%
+  Minor Berserk 80481  listed > LISTED                               n=   6 logs=  4 median  1.00  gone   0%, control on  16%, control came  87% -> had gone   0%
+  Minor Courage 172721  listed > DIED                                n=  79 logs= 21 median  0.97  gone  27%, control on  21%, control came  81% -> had gone   9%
+  Minor Courage 172721  listed > LISTED                              n=  62 logs= 28 median  0.93  gone  11%, control on  20%, control came  83% -> had gone   0%
+  Powerful Assault 61763  listed > LISTED                            n=  33 logs= 15 median -0.49  gone  85%, control on  21%, control came  76% -> had gone 100%
+  Powerful Assault 61763  listed > DIED                              n=  19 logs= 11 median -0.52  gone  84%, control on  19%, control came  79% -> had gone 100%
+  Major Berserk 61745  death > UPDATED                               n=  31 logs=  4 median  0.89  gone  10%, control on  14%, control came  90% -> had gone   0%
+  Major Berserk 267420  death > LISTED                               n=   5 logs=  2 median  1.18  gone   0%, control on  16%, control came  89% -> had gone   0%
+  Minor Berserk 61744  death > UPDATED                               n=  82 logs= 17 median  0.53  gone  49%, control on  24%, control came  85% -> had gone  41%
+  Minor Berserk 267570  death > DIED                                 n=  15 logs=  4 median  1.00  gone  27%, control on  23%, control came  85% -> had gone   6%
+  Minor Berserk 267570  death > LISTED                               n=  13 logs=  3 median  1.00  gone   0%, control on  23%, control came  85% -> had gone   0%
+  Minor Courage 147417  death > UPDATED                              n=  24 logs= 10 median  0.78  gone  38%, control on  21%, control came  81% -> had gone  28%
+  Minor Courage 172721  death > LISTED                               n=  12 logs=  8 median  0.86  gone  42%, control on  16%, control came  88% -> had gone  35%
+  Minor Courage 147417  death > DIED                                 n=   9 logs=  3 median  0.76  gone  44%, control on  24%, control came  79% -> had gone  38%
+  Minor Force 61746  death > UPDATED                                 n=  24 logs= 14 median  0.75  gone  46%, control on  23%, control came  63% -> had gone  57%
+  Powerful Assault 61763  death > LISTED                             n=   5 logs=  2 median  0.57  gone  40%, control on  24%, control came  71% -> had gone  35%

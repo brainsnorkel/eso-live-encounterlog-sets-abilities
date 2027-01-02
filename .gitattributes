@@ -5,6 +5,11 @@
 
 site/research/group-buff-values/blind-pass/** text eol=lf
 
+# A paper's source and its survey's tools and results (research/): the paper
+# is built on Windows and the survey run on macOS, and the figures and the
+# built text are compared with what the scripts write
+research/** text eol=lf
+
 # The outlines of the game's maps and the hashes of their tiles: the command
 # that makes them writes the same bytes on every run, and the app looks for
 # the line that starts with a map's name

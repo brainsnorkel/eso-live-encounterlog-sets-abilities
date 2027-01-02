@@ -1,0 +1,85 @@
+null pairs (nothing real flipped), large groups: n=693091 logs= 226 median x1.0008 mean(5-95 winsor) x1.0068 no-change 0.49
+  null, ticks: n=327695 logs= 225 median x1.0007 mean(5-95 winsor) x1.0109 no-change 0.43 
+  null, direct: n=365396 logs= 226 median x1.0008 mean(5-95 winsor) x1.0044 no-change 0.54
+
+=== Minor Brutality flipped, large groups; sister Minor Sorcery; same side other rank Major Brutality; sister's other rank Major Sorcery
+  sister standing: n=  4344 logs=  97 median x1.0000 mean(5-95 winsor) x1.0069 no-change 0.40
+  sister absent:   n=  5309 logs= 154 median x1.0509 mean(5-95 winsor) x1.0542 no-change 0.10
+  by the other rank (same-side, sister-side) and the max model's prediction (1 full, 0 none):
+    sister off Major Bru off Major Sor off  predicted 1.0: n=   541 logs=  83 median x1.0517 mean(5-95 winsor) x1.0532 no-change 0.09
+    sister off Major Bru off Major Sor on   predicted 0.0: n=    58 logs=  17 median x1.0000 mean(5-95 winsor) x1.0035 no-change 0.60
+    sister off Major Bru on  Major Sor off  predicted 1.0: n=  3176 logs= 103 median x1.0519 mean(5-95 winsor) x1.0590 no-change 0.09
+    sister off Major Bru on  Major Sor on   predicted 1.0: n=  1534 logs= 101 median x1.0484 mean(5-95 winsor) x1.0460 no-change 0.09
+    sister on  Major Bru off Major Sor off  predicted 0.0: n=   421 logs=  59 median x1.0000 mean(5-95 winsor) x1.0065 no-change 0.57
+    sister on  Major Bru off Major Sor on   predicted 0.0: n=    38 logs=  11 median x1.0000 mean(5-95 winsor) x1.0062 no-change 0.66
+    sister on  Major Bru on  Major Sor off  predicted 1.0: n=  1037 logs=  60 median x1.0000 mean(5-95 winsor) x1.0058 no-change 0.40
+    sister on  Major Bru on  Major Sor on   predicted 0.0: n=  2848 logs=  90 median x1.0000 mean(5-95 winsor) x1.0077 no-change 0.38
+  within people with 10+ pairs in both (34 people): median of their 'stands' medians x1.0000, of their 'absent' medians x1.0501; absent minus stands > 0.02 for 97%; 'stands' median within +-0.005 of 0 for 88%
+  within abilities with 20+ pairs in both (34 abilities): median 'stands' x1.0000, median 'absent' x1.0515; absent minus stands > 0.02 for 79%
+  person x ability cells with 5+ pairs in both (55 cells): weighted mean 'stands' x1.0016, 'absent' x1.0461
+  version eso.live.11.2: stands n=   958 logs=  22 median x1.0000 mean(5-95 winsor) x1.0042 no-change 0.41 | absent n=   872 logs=  26 median x1.0484 mean(5-95 winsor) x1.0400 no-change 0.12
+  version eso.live.11.3: stands n=  1728 logs=  39 median x1.0000 mean(5-95 winsor) x1.0094 no-change 0.40 | absent n=   673 logs=  42 median x1.0482 mean(5-95 winsor) x1.0481 no-change 0.08
+  version eso.live.12.0: stands n=  1658 logs=  36 median x1.0000 mean(5-95 winsor) x1.0074 no-change 0.40 | absent n=   971 logs=  40 median x1.0492 mean(5-95 winsor) x1.0495 no-change 0.10
+  version eso.live.12.1: stands n=0 | absent n=  2793 logs=  46 median x1.0526 mean(5-95 winsor) x1.0616 no-change 0.09
+  gained between the hits: stands n=  2945 logs=  95 median x1.0014 mean(5-95 winsor) x1.0132 no-change 0.38 | absent n=  4017 logs= 145 median x1.0527 mean(5-95 winsor) x1.0611 no-change 0.09
+  faded  between the hits: stands n=  1399 logs=  84 median x1.0000 mean(5-95 winsor) x0.9940 no-change 0.46 | absent n=  1292 logs= 109 median x1.0441 mean(5-95 winsor) x1.0329 no-change 0.12
+
+=== Minor Sorcery flipped, large groups; sister Minor Brutality; same side other rank Major Sorcery; sister's other rank Major Brutality
+  sister standing: n=  4996 logs=  83 median x1.0000 mean(5-95 winsor) x1.0007 no-change 0.42
+  sister absent:   n=  2677 logs=  97 median x1.0483 mean(5-95 winsor) x1.0447 no-change 0.08
+  by the other rank (same-side, sister-side) and the max model's prediction (1 full, 0 none):
+    sister off Major Sor off Major Bru off  predicted 1.0: n=   309 logs=  63 median x1.0536 mean(5-95 winsor) x1.0492 no-change 0.06
+    sister off Major Sor off Major Bru on   predicted 0.0: n=   779 logs=  61 median x1.0482 mean(5-95 winsor) x1.0443 no-change 0.09
+    sister off Major Sor on  Major Bru off  predicted 1.0: n=    36 logs=  13 median x1.0476 mean(5-95 winsor) x1.0449 no-change 0.08
+    sister off Major Sor on  Major Bru on   predicted 1.0: n=  1553 logs=  84 median x1.0473 mean(5-95 winsor) x1.0442 no-change 0.08
+    sister on  Major Sor off Major Bru off  predicted 0.0: n=   538 logs=  61 median x1.0000 mean(5-95 winsor) x0.9975 no-change 0.59
+    sister on  Major Sor off Major Bru on   predicted 0.0: n=  1304 logs=  47 median x1.0000 mean(5-95 winsor) x1.0016 no-change 0.40
+    sister on  Major Sor on  Major Bru off  predicted 1.0: n=    57 logs=  15 median x1.0398 mean(5-95 winsor) x1.0365 no-change 0.12
+    sister on  Major Sor on  Major Bru on   predicted 0.0: n=  3097 logs=  80 median x1.0000 mean(5-95 winsor) x1.0006 no-change 0.40
+  within people with 10+ pairs in both (26 people): median of their 'stands' medians x1.0000, of their 'absent' medians x1.0484; absent minus stands > 0.02 for 100%; 'stands' median within +-0.005 of 0 for 92%
+  within abilities with 20+ pairs in both (23 abilities): median 'stands' x1.0000, median 'absent' x1.0489; absent minus stands > 0.02 for 87%
+  person x ability cells with 5+ pairs in both (45 cells): weighted mean 'stands' x0.9995, 'absent' x1.0461
+  version eso.live.11.2: stands n=  1406 logs=  21 median x1.0000 mean(5-95 winsor) x1.0019 no-change 0.42 | absent n=   461 logs=  21 median x1.0484 mean(5-95 winsor) x1.0440 no-change 0.09
+  version eso.live.11.3: stands n=  2417 logs=  40 median x1.0000 mean(5-95 winsor) x1.0009 no-change 0.42 | absent n=  1653 logs=  52 median x1.0491 mean(5-95 winsor) x1.0462 no-change 0.06
+  version eso.live.12.0: stands n=  1173 logs=  22 median x1.0000 mean(5-95 winsor) x0.9976 no-change 0.40 | absent n=   563 logs=  24 median x1.0461 mean(5-95 winsor) x1.0416 no-change 0.13
+  gained between the hits: stands n=  2435 logs=  77 median x1.0007 mean(5-95 winsor) x1.0087 no-change 0.42 | absent n=  1237 logs=  87 median x1.0516 mean(5-95 winsor) x1.0543 no-change 0.08
+  faded  between the hits: stands n=  2561 logs=  77 median x0.9992 mean(5-95 winsor) x0.9930 no-change 0.42 | absent n=  1440 logs=  78 median x1.0456 mean(5-95 winsor) x1.0379 no-change 0.09
+
+=== Major Brutality flipped, large groups; sister Major Sorcery; same side other rank Minor Brutality; sister's other rank Minor Sorcery
+  sister standing: n=   188 logs=  48 median x1.0000 mean(5-95 winsor) x1.0149 no-change 0.48
+  sister absent:   n=   618 logs=  48 median x1.0986 mean(5-95 winsor) x1.0825 no-change 0.14
+  by the other rank (same-side, sister-side) and the max model's prediction (1 full, 0 none):
+    sister off Minor Bru off Minor Sor off  predicted 1.0: n=   305 logs=  30 median x1.1037 mean(5-95 winsor) x1.0894 no-change 0.12
+    sister off Minor Bru off Minor Sor on   predicted 0.5: n=     8 logs=   6 median x1.0184 mean(5-95 winsor) x1.0530 no-change 0.50
+    sister off Minor Bru on  Minor Sor off  predicted 1.0: n=   304 logs=  33 median x1.0917 mean(5-95 winsor) x1.0763 no-change 0.14
+    sister off Minor Bru on  Minor Sor on   predicted 1.0: n=     1 logs=   1 median x1.1155 mean(5-95 winsor) x1.1155 no-change 0.00
+    sister on  Minor Bru off Minor Sor off  predicted 0.0: n=    23 logs=  12 median x1.0000 mean(5-95 winsor) x0.9968 no-change 0.78
+    sister on  Minor Bru off Minor Sor on   predicted 0.0: n=    41 logs=  14 median x1.0000 mean(5-95 winsor) x1.0030 no-change 0.68
+    sister on  Minor Bru on  Minor Sor off  predicted 0.5: n=    45 logs=  12 median x1.0477 mean(5-95 winsor) x1.0491 no-change 0.09
+    sister on  Minor Bru on  Minor Sor on   predicted 0.0: n=    79 logs=  26 median x1.0000 mean(5-95 winsor) x1.0066 no-change 0.51
+  within people with 10+ pairs in both (1 people): median of their 'stands' medians x1.0418, of their 'absent' medians x1.0868; absent minus stands > 0.02 for 100%; 'stands' median within +-0.005 of 0 for 0%
+  version eso.live.11.2: stands n=    87 logs=  18 median x1.0000 mean(5-95 winsor) x1.0116 no-change 0.52 | absent n=     6 logs=   2 median x1.1053 mean(5-95 winsor) x1.1034 no-change 0.17
+  version eso.live.11.3: stands n=    52 logs=  17 median x1.0000 mean(5-95 winsor) x1.0147 no-change 0.44 | absent n=     2 logs=   2 median x1.0506 mean(5-95 winsor) x1.0506 no-change 0.50
+  version eso.live.12.0: stands n=    49 logs=  13 median x1.0000 mean(5-95 winsor) x1.0243 no-change 0.45 | absent n=    61 logs=   6 median x1.1069 mean(5-95 winsor) x1.0673 no-change 0.33
+  version eso.live.12.1: stands n=0 | absent n=   549 logs=  38 median x1.0970 mean(5-95 winsor) x1.0837 no-change 0.11
+  gained between the hits: stands n=   111 logs=  41 median x1.0004 mean(5-95 winsor) x1.0221 no-change 0.46 | absent n=   321 logs=  43 median x1.1045 mean(5-95 winsor) x1.0924 no-change 0.14
+  faded  between the hits: stands n=    77 logs=  25 median x1.0000 mean(5-95 winsor) x1.0063 no-change 0.51 | absent n=   297 logs=  33 median x1.0898 mean(5-95 winsor) x1.0732 no-change 0.14
+
+=== Major Sorcery flipped, large groups; sister Major Brutality; same side other rank Minor Sorcery; sister's other rank Minor Brutality
+  sister standing: n=  1437 logs= 107 median x1.0000 mean(5-95 winsor) x1.0048 no-change 0.42
+  sister absent:   n=    55 logs=  11 median x1.0520 mean(5-95 winsor) x1.0606 no-change 0.13
+  by the other rank (same-side, sister-side) and the max model's prediction (1 full, 0 none):
+    sister off Minor Sor off Minor Bru off  predicted 1.0: n=     3 logs=   1 median x1.0992 mean(5-95 winsor) x1.0688 no-change 0.33
+    sister off Minor Sor off Minor Bru on   predicted 0.5: n=    29 logs=   5 median x1.0477 mean(5-95 winsor) x1.0479 no-change 0.14
+    sister off Minor Sor on  Minor Bru off  predicted 1.0: n=    12 logs=   5 median x1.0911 mean(5-95 winsor) x1.1020 no-change 0.08
+    sister off Minor Sor on  Minor Bru on   predicted 1.0: n=    11 logs=   4 median x1.0508 mean(5-95 winsor) x1.0708 no-change 0.09
+    sister on  Minor Sor off Minor Bru off  predicted 0.0: n=   191 logs=  35 median x1.0000 mean(5-95 winsor) x1.0115 no-change 0.42
+    sister on  Minor Sor off Minor Bru on   predicted 0.0: n=   284 logs=  37 median x1.0007 mean(5-95 winsor) x1.0096 no-change 0.43
+    sister on  Minor Sor on  Minor Bru off  predicted 0.5: n=   283 logs=  52 median x1.0000 mean(5-95 winsor) x1.0053 no-change 0.37
+    sister on  Minor Sor on  Minor Bru on   predicted 0.0: n=   679 logs=  53 median x1.0000 mean(5-95 winsor) x1.0005 no-change 0.44
+  version eso.live.11.2: stands n=   143 logs=  18 median x1.0000 mean(5-95 winsor) x1.0103 no-change 0.39 | absent n=0
+  version eso.live.11.3: stands n=   711 logs=  52 median x1.0000 mean(5-95 winsor) x1.0006 no-change 0.43 | absent n=    21 logs=   5 median x1.0569 mean(5-95 winsor) x1.0509 no-change 0.14
+  version eso.live.12.0: stands n=   582 logs=  36 median x1.0000 mean(5-95 winsor) x1.0077 no-change 0.42 | absent n=    34 logs=   6 median x1.0515 mean(5-95 winsor) x1.0758 no-change 0.12
+  version eso.live.12.1: stands n=     1 logs=   1 median x1.0000 mean(5-95 winsor) x1.0000 no-change 1.00 | absent n=0
+  gained between the hits: stands n=   803 logs=  83 median x1.0009 mean(5-95 winsor) x1.0111 no-change 0.44 | absent n=    26 logs=   9 median x1.0582 mean(5-95 winsor) x1.0947 no-change 0.08
+  faded  between the hits: stands n=   634 logs=  92 median x0.9992 mean(5-95 winsor) x0.9958 no-change 0.40 | absent n=    29 logs=   7 median x1.0452 mean(5-95 winsor) x1.0380 no-change 0.17

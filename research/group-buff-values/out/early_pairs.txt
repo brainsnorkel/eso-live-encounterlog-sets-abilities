@@ -1,0 +1,5 @@
+11.2: old 26 x1.0000 | new 6 x1.1053 | of the old ones: still a joint pair 6 x1.1053, the new scan has one of the two on at both hits 20 x1.0000, other 0 -, logs 8
+11.3: old 38 x1.0039 | new 23 x1.0569 | of the old ones: still a joint pair 19 x1.0908, the new scan has one of the two on at both hits 19 x1.0000, other 0 -, logs 10
+12.0: old 76 x1.1038 | new 95 x1.1000 | of the old ones: still a joint pair 73 x1.1038, the new scan has one of the two on at both hits 3 x1.0000, other 0 -, logs 12
+12.1: old 553 x1.0970 | new 549 x1.0970 | of the old ones: still a joint pair 544 x1.0971, the new scan has one of the two on at both hits 5 x1.0047, other 4 x1.5215, logs 38
+11.2 and 11.3, still a joint pair: 25 x1.0913

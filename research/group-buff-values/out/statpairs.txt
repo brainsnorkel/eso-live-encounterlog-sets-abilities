@@ -1,0 +1,21 @@
+effect flipped    sister            group       n  logs  median      lo      hi no change     p25     p75
+Minor Brutality   stands            large    4344    97  1.0000  1.0000  1.0000      0.40  0.9994  1.0120
+Minor Brutality   absent            large    5309   154  1.0509  1.0498  1.0518      0.10  1.0318  1.0661
+Minor Brutality   stands            small     517    29  1.0000  1.0000  1.0040      0.40  1.0000  1.0160
+Minor Brutality   absent            small     423    30  1.0541  1.0472  1.0544      0.06  1.0320  1.0657
+Minor Sorcery     stands            large    4996    83  1.0000  1.0000  1.0000      0.42  0.9958  1.0047
+Minor Sorcery     absent            large    2677    97  1.0483  1.0475  1.0493      0.08  1.0280  1.0562
+Minor Sorcery     stands            small     520    20  1.0000  1.0000  1.0000      0.47  0.9936  1.0004
+Minor Sorcery     absent            small     913    55  1.0482  1.0460  1.0520      0.09  1.0232  1.0621
+Major Brutality   stands            large     188    48  1.0000  1.0000  1.0018      0.48  1.0000  1.0438
+Major Brutality   absent            large     618    48  1.0986  1.0917  1.1031      0.14  1.0371  1.1172
+Major Brutality   stands            small       5
+Major Brutality   absent            small      87    14  1.1076  1.0666  1.1206      0.07  1.0511  1.1609
+Major Sorcery     stands            large    1437   107  1.0000  1.0000  1.0000      0.42  0.9978  1.0082
+Major Sorcery     absent            large      55    11  1.0520  1.0477  1.0909      0.13  1.0075  1.1004
+Major Sorcery     stands            small      48    10  0.9914  0.9783  1.0000      0.25  0.9656  1.0000
+Major Sorcery     absent            small       6
+  Minor Brutality, sister absent, large, ticks: n=3709 median 1.0510, no change 0.10
+  Minor Brutality, sister absent, large, direct: n=1600 median 1.0509, no change 0.10
+  Minor Sorcery, sister absent, large, ticks: n=1663 median 1.0477, no change 0.09
+  Minor Sorcery, sister absent, large, direct: n=1014 median 1.0490, no change 0.08

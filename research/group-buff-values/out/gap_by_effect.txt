@@ -1,0 +1,43 @@
+Major Breach                       gained   6599 x1.1507  faded   2588 x1.1391  +/-  3.7%  share gained 0.72
+Standard of Might (its caster)     gained    497 x1.1317  faded    882 x1.1085  +/-  9.1%  share gained 0.36
+Major Vulnerability                gained  12875 x1.0961  faded   9167 x1.0909  +/-  2.6%  share gained 0.58
+Major Brutality                    gained    432 x1.0899  faded    374 x1.0728  +/- 10.1%  share gained 0.54
+Minor Breach                       gained   2933 x1.0769  faded   1400 x1.0679  +/-  6.0%  share gained 0.68
+Major Slayer                       gained  12355 x1.0761  faded   8336 x1.0665  +/-  6.5%  share gained 0.60
+Major Berserk                      gained   4917 x1.0746  faded   5525 x1.0629  +/-  8.2%  share gained 0.47
+Way of Martial Knowledge           gained    565 x1.0696  faded    625 x1.0662  +/-  2.4%  share gained 0.47
+Roar of Alkosh                     gained   3447 x1.0861  faded   2333 x1.0460  +/- 29.5%  share gained 0.60
+Major Courage                      gained  12668 x1.0617  faded  13008 x1.0520  +/-  8.3%  share gained 0.49
+Fated Fortune                      gained   6740 x1.0709  faded   4552 x1.0411  +/- 26.0%  share gained 0.60
+Merciless Charge                   gained   1416 x1.0506  faded   4073 x1.0571  +/- -5.9%  share gained 0.26
+Minor Vulnerability                gained   3420 x1.0523  faded   1520 x1.0457  +/-  6.6%  share gained 0.69
+Crimson Oath's Rive                gained   2413 x1.0576  faded   1578 x1.0316  +/- 28.6%  share gained 0.60
+Runic Sunder                       gained   2579 x1.0483  faded   1933 x1.0381  +/- 11.5%  share gained 0.57
+Shattering Banner                  gained    366 x1.0459  faded    357 x1.0372  +/- 10.3%  share gained 0.51
+Bright Harbinger                   gained   1227 x1.0440  faded    718 x1.0352  +/- 10.9%  share gained 0.63
+Powerful Assault                   gained  10551 x1.0423  faded   8757 x1.0331  +/- 12.0%  share gained 0.55
+Tremorscale                        gained   2880 x1.0447  faded   1829 x1.0303  +/- 18.8%  share gained 0.61
+Minor Berserk                      gained  12248 x1.0410  faded   8993 x1.0322  +/- 11.8%  share gained 0.58
+Standard of Might                  gained   2166 x1.0408  faded   4520 x1.0310  +/- 13.4%  share gained 0.32
+Crusher                            gained  16303 x1.0441  faded  13769 x1.0271  +/- 23.5%  share gained 0.54
+Magical Banner                     gained   4726 x1.0400  faded   4984 x1.0277  +/- 17.9%  share gained 0.49
+Aura of Pride                      gained   2940 x1.0367  faded   2952 x1.0261  +/- 16.6%  share gained 0.50
+Minor Courage                      gained   9123 x1.0343  faded   8535 x1.0260  +/- 13.6%  share gained 0.52
+Off Balance                        gained  19505 x1.0464  faded  29644 x1.0129  +/- 55.9%  share gained 0.40
+Calculated Defense                 gained   1845 x1.0305  faded   1701 x1.0193  +/- 22.3%  share gained 0.52
+Touch of Z'en                      gained   1317 x1.0386  faded    290 x1.0087  +/- 62.8%  share gained 0.82
+Heat Shock                         gained   7724 x1.0215  faded   4379 x1.0226  +/- -2.4%  share gained 0.64
+Major Savagery                     gained   1928 x1.0290  faded   1292 x1.0150  +/- 31.7%  share gained 0.60
+Exploitation                       gained    787 x1.0442  faded    597 x1.0000  +/-100.0%  share gained 0.57
+Pearlescent Ward                   gained   3015 x1.0253  faded   3093 x1.0166  +/- 20.5%  share gained 0.49
+Minor Brutality                    gained   6962 x1.0406  faded   2691 x1.0000  +/-100.0%  share gained 0.72
+Stagger                            gained    940 x1.0197  faded    677 x1.0135  +/- 18.7%  share gained 0.58
+Crystal Weapon                     gained   3267 x1.0223  faded   2664 x1.0097  +/- 39.1%  share gained 0.55
+Resonating Glyphic                 gained   1100 x1.0116  faded   2003 x1.0200  +/--26.5%  share gained 0.35
+Major Force                        gained   4822 x1.0297  faded   7450 x1.0000  +/-100.0%  share gained 0.39
+Lucent Echoes                      gained   2425 x1.0264  faded   2670 x1.0000  +/-100.0%  share gained 0.48
+Minor Brittle                      gained  19866 x1.0243  faded  20504 x1.0000  +/-100.0%  share gained 0.49
+Minor Force                        gained   5320 x1.0189  faded   4610 x1.0000  +/-100.0%  share gained 0.54
+size 0.04-9: 16 effects, median +/-8%, largest +/-29%
+size 0.02-0.04: 16 effects, median +/-18%, largest +/-100%
+size 0-0.02: 8 effects, median +/-100%, largest +/-100%

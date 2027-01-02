@@ -1,0 +1,6 @@
+5610 pairs in which only the horn flipped; 193 logs; 687 people
+  all                  n=  5610  median factor 1.0229;  larger pool grew 5-15%: n=5465, factor 1.0229;  larger pool unchanged: n=33, factor 1.0000
+  large groups         n=  5488  median factor 1.0229;  larger pool grew 5-15%: n=5343, factor 1.0229;  larger pool unchanged: n=33, factor 1.0000
+  large, horn faded    n=  3291  median factor 1.0202;  larger pool grew 5-15%: n=3200, factor 1.0200;  larger pool unchanged: n=14, factor 0.9988
+  large, horn gained   n=  2197  median factor 1.0278;  larger pool grew 5-15%: n=2143, factor 1.0281;  larger pool unchanged: n=19, factor 1.0000
+  per person with 10+ pairs (112 people): p10 1.0113 p25 1.0183 median 1.0237 p75 1.0277 p90 1.0379

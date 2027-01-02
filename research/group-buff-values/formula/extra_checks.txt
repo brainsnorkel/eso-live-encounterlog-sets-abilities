@@ -1,0 +1,43 @@
+== exact readings, no shield on either hit ==
+  Major Protection, Minor Protection absent: n=477 {0.8947: 0, 0.9: 207}
+  Major Protection, Minor Protection standing: n=259 {0.8947: 0, 0.9: 84}
+  Minor Protection, Major Protection absent: n=930 {0.9444: 1, 0.95: 438}
+  Minor Protection, Major Protection standing: n=171 {0.9444: 1, 0.95: 84}
+  Major Evasion, Minor Evasion absent (shield or not): n=148 {0.7778: 1, 0.8: 11}
+  Major Evasion, Minor Evasion standing (shield or not): n=458 {0.7778: 0, 0.8: 75}
+  Minor Evasion, Major Evasion absent (shield or not): n=952 {0.875: 1, 0.9: 73}
+  Minor Evasion, Major Evasion standing (shield or not): n=158 {0.875: 1, 0.9: 16}
+  Major Evasion, no shield: n=340 exact 0.8: 42  exact 1.000: 93
+  Major Evasion, a Protection standing at both hits: n=226 exact 0.8: 33
+  Minor Evasion, no shield: n=695 exact 0.9: 56  exact 1.000: 187
+  Minor Evasion, a Protection standing at both hits: n=353 exact 0.9: 14
+  Major Maim, Minor Maim standing: n=406 {0.8947: 143, 0.9: 1}
+  Minor Maim, Major Maim standing: n=141 {0.9444: 57, 0.95: 0}
+
+== shields: a hit a shield touched, the absorbed part added back ==
+  Major Protection, no shield: n=736 median 0.9000
+  Major Protection, shield involved: n=668 median 0.9000
+  Minor Protection, no shield: n=1101 median 0.9500
+  Minor Protection, shield involved: n=893 median 0.9498
+
+== cold damage and Major Resolve ==
+  n=647 exactly 1.000: 61%; top abilities {116584: 568, 174565: 15, 116619: 15}
+
+== Resolve on the damage types resolve_fit.py uses (no cold, bleed, oblivion or untyped) ==
+  Major Resolve, Minor Resolve absent: n=818 takes 0.123188 off at the median
+  players with 10+ of those pairs: 13; lower than each constant allows: {50000: 0, 66000: 2}; at 0.98 or more: 1
+  Minor Resolve, Major Resolve absent: n=638 takes 0.059747 off at the median
+
+== monster hits on players by kind (DAMAGE, CRITICAL, DOT, DOT CRITICAL, BLOCKED) ==
+  [728430, 9, 200694, 2, 176022] total 1105157
+
+== critical damage by class (paper's critmult.pkl, all group sizes) ==
+  unknown      n=  46616  130%+ 7.5%  at 155 +-1.5    475  over 156.5 0.8%
+  Dragonknight n= 111372  130%+ 4.5%  at 155 +-1.5    131  over 156.5 0.7%
+  Sorcerer     n=  36613  130%+ 1.9%  at 155 +-1.5     32  over 156.5 0.3%
+  Nightblade   n=  81004  130%+ 46.1%  at 155 +-1.5  11928  over 156.5 8.9%
+  Warden       n=  63114  130%+ 3.9%  at 155 +-1.5     29  over 156.5 0.4%
+  Necromancer  n=  37737  130%+ 4.8%  at 155 +-1.5     44  over 156.5 0.7%
+  Templar      n=  45389  130%+ 3.1%  at 155 +-1.5     41  over 156.5 0.5%
+  Arcanist     n= 259290  130%+ 4.1%  at 155 +-1.5    146  over 156.5 0.3%
+  pairs at 148-157%: 21113, Nightblade share 89.9%

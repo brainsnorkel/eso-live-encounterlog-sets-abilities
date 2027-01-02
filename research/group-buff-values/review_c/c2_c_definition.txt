@@ -1,0 +1,3 @@
+counted hits under the buff: 4866311; of them kind 4-5 0.05%, value 0 4.46%, pets 1.03%
+critical share, uplift.py's way 0.5382; critrate.py's way 0.5400
+damage of the counted hits under the buff on kind 4-5: 0.00%

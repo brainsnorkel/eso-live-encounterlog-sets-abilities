@@ -1,0 +1,151 @@
+Chilled, the scan's bit against this pass's count, boss hits of game version 12.1: 1227166 hits, agree on 99.69%; standing by the scan 86.7%, by this pass 87.0%
+  in the earlier versions the scan's bit stood on 0.0% of boss hits, this pass's on 71.9%
+
+== 12 vet trial: 1175 boss fights of the value table
+  the effect stood on the boss at all in 270 fights, on 5% or more of the boss damage in 268 (22.8%), in 61 logs of 189; 54 people threw it
+  by game version (fights that had it / all): 11.2 11/195 (6%), 11.3 32/357 (9%), 12.0 96/400 (24%), 12.1 129/223 (58%)
+  share of the boss damage dealt while it stood, in those fights: 73.4% together; per fight median 77.0% (p25 58.1%, p75 88.6%)
+  throwers per fight: 1: 238, 2: 30; fights that had it with no thrower found: 0
+  the thrower's guessed role, by fight: damage dealer 177 (59%), healer 65 (22%), tank 56 (19%)
+  a thrower's knife hits, of the fight's boss damage: median 0.29% (p75 0.89%)
+  milliseconds since the effect was last put on or renewed, at hits while it stood: median 2687, p90 7920, p99 9790, p99.9 10023, largest 11034
+  player-logs with 5+ knife hits on a boss in a fight: 134; of those with the effect: 90 (67%); the knife's other script effects seen from all of them: Off Balance 87, Opportunistic Knife 26, Minor Berserk 26, Major Savagery 19, Major Prophecy 15, Lingering Knife 11, class 6, Minor Maim 2
+    from the 90 with the effect: Off Balance 51, Minor Berserk 23, Major Savagery 16, Major Prophecy 13, Opportunistic Knife 1
+  inside those 268 fights: 938136 boss hits while it stood, 366201 without (the first 15 s of a fight left out), 23.2% of their boss damage
+    status effects standing on the boss, by the damage dealt: 7.57 of 8 while it stood, 6.56 without
+      share of boss damage by count 0..8, while it stood: 0.0% 0.0% 0.1% 0.3% 0.9% 2.0% 5.7% 19.9% 71.0%
+      without:                                            0.7% 1.1% 1.8% 3.5% 6.1% 9.4% 14.6% 20.9% 42.0%
+    per fight with 5% or more of its boss damage in each state (227 fights, 56 logs): the count is higher while it stood by a median 0.57 [0.41, 0.75] (p25 0.20, p75 1.13); higher in 87% of them
+    each status effect's share of boss damage (while it stood / without): Burning 100% / 94%; Chilled 96% / 85%; Concussion 91% / 78%; Sundered 99% / 89%; Diseased 83% / 64%; Poisoned 97% / 83%; Hemorrhaging 94% / 78%; Overcharged 96% / 83%
+    the Minor debuffs that status effects carry (while it stood / without): Minor Breach 99.8% / 96.4%; Minor Vulnerability 97.1% / 90.0%; Minor Brittle 82.6% / 71.9%
+    effects the knife cannot touch, share of boss damage under each (while it stood / without):
+      Major Breach         97.6% / 92.2%: +5.4% [+3.8%, +6.8%]
+      Crusher              82.0% / 66.7%: +15.3% [+10.7%, +19.7%]
+      Major Vulnerability  69.2% / 49.3%: +19.9% [+11.9%, +26.1%]
+      Major Brittle        64.0% / 47.7%: +16.2% [+6.8%, +23.5%]
+      Roar of Alkosh       51.6% / 34.3%: +17.3% [+9.1%, +24.8%]
+      Touch of Z'en        46.1% / 35.2%: +10.9% [+2.6%, +19.5%]
+      Major Courage        86.3% / 77.7%: +8.6% [+3.1%, +14.5%]
+      Minor Courage        55.9% / 50.8%: +5.1% [-0.1%, +9.8%]
+      Major Slayer         64.6% / 49.3%: +15.3% [+10.0%, +20.6%]
+      Major Force          71.7% / 52.2%: +19.5% [+10.3%, +27.4%]
+    the status effects' own damage, of the boss damage: 15.37% while it stood, 13.04% without
+      Burning 3.69% / 3.42%; Poisoned 2.51% / 2.12%; Hemorrhaging 2.57% / 2.07%; Sundered 2.17% / 1.52%; Chilled 1.68% / 1.65%; Overcharged 1.22% / 0.97%; Concussion 0.80% / 0.65%; Diseased 0.73% / 0.65%
+    for scale: the status effects' own damage is 11.57% of the boss damage over all 1175 fights, 10.38% in the 905 fights the effect never stood in, 14.76% in the 268 that had it
+    inside slices of 30 s with 20% or more of the slice's boss damage in each state (546 slices of 200 fights, 52 logs, 32% of those fights' boss damage), while it stood less without:
+      status effects standing: +0.43 [+0.31, +0.54], from 6.80 without
+      the status effects' own damage, of the boss damage: +2.14% [+1.62%, +2.64%], from 13.0% without
+      Minor Breach: +2.1% [+1.4%, +2.8%], from 97.5% without
+      Minor Vulnerability: +3.5% [+1.4%, +6.3%], from 91.6% without
+      Minor Brittle: +3.3% [+0.2%, +6.9%], from 74.8% without
+      effects the knife cannot touch, share of the slice's boss damage under each, while it stood less without:
+        Major Breach         +1.7% [-1.0%, +3.4%], from 94.1% without
+        Crusher              +4.7% [+0.6%, +8.5%], from 70.2% without
+        Major Vulnerability  +3.6% [-0.6%, +8.7%], from 56.0% without
+        Major Brittle        +2.3% [+0.2%, +4.7%], from 52.7% without
+        Roar of Alkosh       +1.1% [-1.1%, +3.2%], from 41.4% without
+        Touch of Z'en        +2.5% [+1.0%, +4.0%], from 39.9% without
+        Major Courage        +3.5% [-1.8%, +11.7%], from 80.6% without
+        Minor Courage        +1.2% [-1.8%, +4.6%], from 52.4% without
+        Major Slayer         +3.4% [-0.7%, +6.9%], from 55.5% without
+        Major Force          +1.5% [-6.6%, +6.3%], from 52.1% without
+    in boss damage while it stands, over the fight: status damage +2.74%; the Minor debuffs +0.80% (Minor Breach +0.18%, Minor Vulnerability +0.32%, Minor Brittle +0.30%); together +3.57%; at the 73% it stood, +2.62% of a fight's boss damage
+    in boss damage while it stands, inside slices: status damage +2.53%; the Minor debuffs +0.36% (Minor Breach +0.11%, Minor Vulnerability +0.16%, Minor Brittle +0.09%); together +2.89%; at the 73% it stood, +2.12% of a fight's boss damage
+    in the 905 fights it never stood in: 6.18 status effects standing; share of boss damage by count 0..8: 0.4% 1.0% 2.0% 4.1% 7.9% 13.4% 21.0% 25.7% 24.5%
+    boss damage dealt with fewer than three status effects on the boss: 3.4% where it never stood, 3.6% without it in the fights that had it, 0.2% while it stood
+    status effects put on the boss per hit, another player's copy stood (players who did not throw): 1820 player-fights with 40+ hits in each state (59 logs, 290 people): 0.1711 per hit with, 0.1487 without: x1.15 [1.09, 1.24]; per player-fight the median ratio x1.11, above 1 in 60%
+      by status effect: Burning x1.11, Chilled x0.90, Concussion x0.91, Sundered x1.39, Diseased x1.14, Poisoned x1.22, Hemorrhaging x1.23, Overcharged x1.31
+    status effects put on the boss per hit, the player's own copy stood (throwers): 190 player-fights with 40+ hits in each state (55 logs, 49 people): 0.1843 per hit with, 0.1430 without: x1.29 [1.11, 1.50]; per player-fight the median ratio x1.24, above 1 in 67%
+      by status effect: Burning x1.11, Chilled x1.19, Concussion x2.06, Sundered x1.66, Diseased x0.71, Poisoned x1.25, Hemorrhaging x1.06, Overcharged x1.36
+  the thrower's gap (every such fight): a damage dealer alone threw it in 124 fights, 38 logs, 39 people; the thrower's boss damage against the median other damage dealer: 0.80 / 1.10 / 1.47 (p25 / median / p75), pooled 1.11; the shortfall is -1.28% [-2.94%, 0.40%] of the group's boss damage; the knife's own hits are 6.9% of those throwers' boss damage
+  the thrower's gap (without the throwers who did 20% or more of the healing): a damage dealer alone threw it in 124 fights, 38 logs, 39 people; the thrower's boss damage against the median other damage dealer: 0.80 / 1.10 / 1.47 (p25 / median / p75), pooled 1.11; the shortfall is -1.28% [-2.94%, 0.40%] of the group's boss damage; the knife's own hits are 6.9% of those throwers' boss damage
+  Wild Adaptation: a holder dealt boss damage in 324 of the 1175 fights (27.6%), 26 people; holders per such fight: median 1, their share of its boss damage: median 14.3%, over all fights 4.26%
+    fights with a holder that also had the knife's effect: 113 of 324; fights that had the effect with a holder: 113 of 268
+    by game version (fights with a holder / all): 11.2 0/195, 11.3 0/357, 12.0 213/400, 12.1 111/223
+    pairs of hits with every other followed effect equal: 621178 (19331 by holders)
+      holders        the later hit against the earlier, by the change in the count: -2: x1.0000 (334); -1: x1.0000 (2287); +0: x1.0000 (13639); +1: x1.0006 (2503); +2: x1.0009 (400)
+      holders        one status effect more: x1.0000 [1.0000, 1.0000] over 4790 pairs, 26 people, 57 logs; people with 30+ pairs: 14, median of their medians x1.0000, above x1.002 for 0%
+        direct hits: x1.0000 (974)
+        ticks: x1.0000 (3816)
+        from a count of 0 to 3 (the lower of the two): x1.0006 (213)
+        from a count of 4 to 5 (the lower of the two): x1.0000 (892)
+        from a count of 6 to 7 (the lower of the two): x1.0000 (3685)
+      everyone else  the later hit against the earlier, by the change in the count: -2: x1.0000 (11855); -1: x1.0000 (71839); +0: x1.0000 (426585); +1: x1.0000 (74826); +2: x1.0003 (12300)
+      everyone else  one status effect more: x1.0000 [1.0000, 1.0000] over 146665 pairs, 1160 people, 189 logs; people with 30+ pairs: 784, median of their medians x1.0000, above x1.002 for 1%
+        direct hits: x1.0000 (56941)
+        ticks: x1.0000 (89724)
+        from a count of 0 to 3 (the lower of the two): x1.0000 (20541)
+        from a count of 4 to 5 (the lower of the two): x1.0000 (46573)
+        from a count of 6 to 7 (the lower of the two): x1.0000 (79551)
+
+== 2-4 vet: 441 boss fights of the value table
+  the effect stood on the boss at all in 27 fights, on 5% or more of the boss damage in 27 (6.1%), in 4 logs of 86; 3 people threw it
+  by game version (fights that had it / all): 11.2 0/46 (0%), 11.3 6/32 (19%), 12.0 16/342 (5%), 12.1 5/21 (24%)
+  share of the boss damage dealt while it stood, in those fights: 66.0% together; per fight median 66.7% (p25 53.4%, p75 79.6%)
+  throwers per fight: 1: 27; fights that had it with no thrower found: 0
+  the thrower's guessed role, by fight: damage dealer 27 (100%)
+  a thrower's knife hits, of the fight's boss damage: median 2.66% (p75 3.86%)
+  milliseconds since the effect was last put on or renewed, at hits while it stood: median 2125, p90 7118, p99 9776, p99.9 10033, largest 10078
+  player-logs with 5+ knife hits on a boss in a fight: 4; of those with the effect: 4 (100%); the knife's other script effects seen from all of them: Major Prophecy 2, Major Savagery 2, Off Balance 1, Minor Berserk 1
+    from the 4 with the effect: Major Prophecy 2, Major Savagery 2, Off Balance 1, Minor Berserk 1
+  inside those 27 fights: 12818 boss hits while it stood, 5497 without (the first 15 s of a fight left out), 25.9% of their boss damage
+    status effects standing on the boss, by the damage dealt: 5.18 of 8 while it stood, 4.10 without
+      share of boss damage by count 0..8, while it stood: 0.8% 0.9% 3.1% 8.6% 15.2% 23.8% 28.0% 19.1% 0.4%
+      without:                                            4.9% 10.0% 12.4% 10.8% 10.9% 18.1% 22.3% 9.8% 0.8%
+    per fight with 5% or more of its boss damage in each state (24 fights, 4 logs): the count is higher while it stood by a median 1.22 [nan, nan] (p25 0.56, p75 2.80); higher in 88% of them
+    each status effect's share of boss damage (while it stood / without): Burning 88% / 68%; Chilled 52% / 59%; Concussion 79% / 61%; Sundered 87% / 66%; Diseased 14% / 17%; Poisoned 74% / 48%; Hemorrhaging 52% / 36%; Overcharged 72% / 55%
+    the Minor debuffs that status effects carry (while it stood / without): Minor Breach 92.3% / 75.2%; Minor Vulnerability 78.6% / 60.8%; Minor Brittle 24.0% / 35.6%
+    effects the knife cannot touch, share of boss damage under each (while it stood / without):
+      Major Breach         83.8% / 72.5%: +11.3% [+6.4%, +23.8%]
+      Crusher              54.3% / 43.7%: +10.6% [+2.7%, +31.3%]
+      Major Vulnerability  17.4% / 13.0%: +4.5% [-7.0%, +34.2%]
+      Major Brittle        0.0% / 0.0%: +0.0% [+0.0%, +0.0%]
+      Roar of Alkosh       0.0% / 0.0%: +0.0% [+0.0%, +0.0%]
+      Touch of Z'en        0.0% / 0.0%: +0.0% [+0.0%, +0.0%]
+      Major Courage        29.5% / 47.9%: -18.4% [-26.2%, +9.3%]
+      Minor Courage        14.2% / 13.7%: +0.5% [-7.1%, +4.3%]
+      Major Slayer         0.0% / 0.0%: +0.0% [+0.0%, +0.0%]
+      Major Force          17.4% / 13.3%: +4.1% [-5.1%, +27.8%]
+    the status effects' own damage, of the boss damage: 18.70% while it stood, 14.97% without
+      Burning 3.20% / 2.45%; Poisoned 2.81% / 1.98%; Hemorrhaging 1.73% / 1.34%; Sundered 3.73% / 2.50%; Chilled 2.38% / 3.55%; Overcharged 1.65% / 1.36%; Concussion 2.95% / 1.42%; Diseased 0.24% / 0.38%
+    for scale: the status effects' own damage is 9.03% of the boss damage over all 441 fights, 8.57% in the 414 fights the effect never stood in, 17.12% in the 27 that had it
+    inside slices of 30 s with 20% or more of the slice's boss damage in each state (21 slices of 15 fights, 4 logs, 31% of those fights' boss damage), while it stood less without:
+      status effects standing: +0.69 [+0.42, +1.45], from 4.77 without
+      the status effects' own damage, of the boss damage: +6.22% [+2.45%, +7.35%], from 15.8% without
+      Minor Breach: +13.6% [+4.5%, +24.0%], from 82.6% without
+      Minor Vulnerability: +2.5% [-8.1%, +14.3%], from 69.7% without
+      Minor Brittle: -5.0% [-12.0%, +15.7%], from 46.5% without
+      effects the knife cannot touch, share of the slice's boss damage under each, while it stood less without:
+        Major Breach         -1.0% [-17.9%, +5.2%], from 87.1% without
+        Crusher              +4.2% [+0.9%, +17.9%], from 58.7% without
+        Major Vulnerability  +10.1% [-4.0%, +34.9%], from 15.3% without
+        Major Brittle        +0.0% [+0.0%, +0.0%], from 0.0% without
+        Roar of Alkosh       +0.0% [+0.0%, +0.0%], from 0.0% without
+        Touch of Z'en        +0.0% [+0.0%, +0.0%], from 0.0% without
+        Major Courage        +0.8% [+0.0%, +3.9%], from 52.5% without
+        Minor Courage        -0.8% [-1.8%, +0.0%], from 11.5% without
+        Major Slayer         +0.0% [+0.0%, +0.0%], from 0.0% without
+        Major Force          +5.9% [-6.3%, +33.2%], from 12.7% without
+    in boss damage while it stands, over the fight: status damage +4.59%; the Minor debuffs +1.44% (Minor Breach +1.12%, Minor Vulnerability +0.84%, Minor Brittle -0.53%); together +6.09%; at the 66% it stood, +4.02% of a fight's boss damage
+    in boss damage while it stands, inside slices: status damage +7.97%; the Minor debuffs +0.78% (Minor Breach +0.89%, Minor Vulnerability +0.12%, Minor Brittle -0.22%); together +8.81%; at the 66% it stood, +5.82% of a fight's boss damage
+    in the 414 fights it never stood in: 3.83 status effects standing; share of boss damage by count 0..8: 4.0% 7.7% 11.7% 17.3% 21.6% 19.4% 12.6% 4.4% 1.4%
+    boss damage dealt with fewer than three status effects on the boss: 23.4% where it never stood, 27.3% without it in the fights that had it, 4.8% while it stood
+    status effects put on the boss per hit, another player's copy stood (players who did not throw): 33 player-fights with 40+ hits in each state (4 logs, 8 people): 0.1856 per hit with, 0.1695 without: x1.10 [nan, nan]; per player-fight the median ratio x1.06, above 1 in 53%
+      by status effect: Burning x0.98, Chilled x0.92, Concussion x1.04, Sundered x1.38, Diseased x2.05, Poisoned x1.10, Hemorrhaging x0.99, Overcharged x1.05
+    status effects put on the boss per hit, the player's own copy stood (throwers): 24 player-fights with 40+ hits in each state (4 logs, 3 people): 0.1840 per hit with, 0.1457 without: x1.26 [nan, nan]; per player-fight the median ratio x1.40, above 1 in 79%
+      by status effect: Burning x1.37, Chilled x0.57, Concussion x1.97, Sundered x1.45, Diseased x0.70, Poisoned x1.53, Hemorrhaging x0.84, Overcharged x1.74
+  the thrower's gap (every such fight): a damage dealer alone threw it in 27 fights, 4 logs, 3 people; the thrower's boss damage against the median other damage dealer: 1.02 / 1.43 / 2.02 (p25 / median / p75), pooled 1.40; the shortfall is -12.47% of the group's boss damage; the knife's own hits are 5.9% of those throwers' boss damage
+  the thrower's gap (without the throwers who did 20% or more of the healing): a damage dealer alone threw it in 27 fights, 4 logs, 3 people; the thrower's boss damage against the median other damage dealer: 1.02 / 1.43 / 2.02 (p25 / median / p75), pooled 1.40; the shortfall is -12.47% of the group's boss damage; the knife's own hits are 5.9% of those throwers' boss damage
+  Wild Adaptation: a holder dealt boss damage in 33 of the 441 fights (7.5%), 3 people; holders per such fight: median 1, their share of its boss damage: median 32.1%, over all fights 2.17%
+    fights with a holder that also had the knife's effect: 0 of 33; fights that had the effect with a holder: 0 of 27
+    by game version (fights with a holder / all): 11.2 0/46, 11.3 0/32, 12.0 22/342, 12.1 11/21
+    pairs of hits with every other followed effect equal: 48907 (664 by holders)
+      holders        the later hit against the earlier, by the change in the count: -2: x1.0037 (23); -1: x1.0006 (124); +0: x1.0015 (346); +1: x1.0056 (132); +2: x1.0104 (33)
+      holders        one status effect more: x1.0013 [1.0000, 1.0096] over 256 pairs, 3 people, 10 logs; people with 30+ pairs: 3, median of their medians x1.0002, above x1.002 for 33%
+      everyone else  the later hit against the earlier, by the change in the count: -2: x1.0000 (1779); -1: x1.0000 (7092); +0: x1.0007 (29259); +1: x1.0009 (7616); +2: x1.0017 (1678)
+      everyone else  one status effect more: x1.0000 [1.0000, 1.0000] over 14708 pairs, 99 people, 86 logs; people with 30+ pairs: 38, median of their medians x1.0000, above x1.002 for 3%
+        direct hits: x1.0000 (5896)
+        ticks: x1.0000 (8812)
+        from a count of 0 to 3 (the lower of the two): x1.0000 (8321)
+        from a count of 4 to 5 (the lower of the two): x1.0000 (5228)
+        from a count of 6 to 7 (the lower of the two): x1.0000 (1159)

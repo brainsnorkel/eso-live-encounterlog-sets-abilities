@@ -1,0 +1,42 @@
+Major Courage 5505 pairs
+
+== Light Attack (Two Handed) (16037): n=87, median 1.0000, no change 68%; of the pairs that changed: median 1.0138; people 61
+   cast known for both: 87; cast-to-hit ms median 21
+     both casts made in the state of their hit: n=86, median 1.0000, no change 67%
+   people with 8+ pairs: 1; almost never change (>80%): 0 people, 0 pairs, max magicka/stamina medians nan/nan; almost always change (<20%): 0 people, 0 pairs, nan/nan, median factor nan
+
+== Light Attack (Restoration) (16145): n=68, median 1.0000, no change 47%; of the pairs that changed: median 1.0751; people 25
+   cast known for both: 68; cast-to-hit ms median 22
+     both casts made in the state of their hit: n=68, median 1.0000, no change 47%
+   people with 8+ pairs: 2; almost never change (>80%): 0 people, 0 pairs, max magicka/stamina medians nan/nan; almost always change (<20%): 0 people, 0 pairs, nan/nan, median factor nan
+
+== Light Attack (Inferno) (16165): n=49, median 1.0000, no change 59%; of the pairs that changed: median 1.0024; people 27
+   cast known for both: 49; cast-to-hit ms median 477
+     both casts made in the state of their hit: n=31, median 1.0000, no change 52%
+     a cast made before the flip, its hit after: n=18, median 1.0000, no change 72%
+
+== Light Attack (Ice) (16277): n=80, median 1.0093, no change 39%; of the pairs that changed: median 1.0935; people 33
+   cast known for both: 80; cast-to-hit ms median 423
+     both casts made in the state of their hit: n=49, median 1.0927, no change 22%
+     a cast made before the flip, its hit after: n=31, median 1.0000, no change 65%
+   people with 8+ pairs: 2; almost never change (>80%): 0 people, 0 pairs, max magicka/stamina medians nan/nan; almost always change (<20%): 0 people, 0 pairs, nan/nan, median factor nan
+
+== Light Attack (Dual Wield) (16499): n=548, median 1.0000, no change 61%; of the pairs that changed: median 1.0066; people 193
+   cast known for both: 548; cast-to-hit ms median 23
+     both casts made in the state of their hit: n=548, median 1.0000, no change 61%
+   people with 8+ pairs: 12; almost never change (>80%): 1 people, 11 pairs, max magicka/stamina medians 15007/31697; almost always change (<20%): 0 people, 0 pairs, nan/nan, median factor nan
+
+== Light Attack (Lightning) (18350): n=111, median 1.0000, no change 59%; of the pairs that changed: median 1.0462; people 40
+   cast known for both: 111; cast-to-hit ms median 499
+     both casts made in the state of their hit: n=64, median 1.0000, no change 48%
+     a cast made before the flip, its hit after: n=47, median 1.0000, no change 74%
+   people with 8+ pairs: 3; almost never change (>80%): 1 people, 12 pairs, max magicka/stamina medians 34996/14765; almost always change (<20%): 0 people, 0 pairs, nan/nan, median factor nan
+
+== Bash (21970): n=91, median 1.0000, no change 52%; of the pairs that changed: median 1.0998; people 55
+   cast known for both: 91; cast-to-hit ms median 0
+     both casts made in the state of their hit: n=91, median 1.0000, no change 52%
+   people with 8+ pairs: 1; almost never change (>80%): 0 people, 0 pairs, max magicka/stamina medians nan/nan; almost always change (<20%): 0 people, 0 pairs, nan/nan, median factor nan
+
+== Pragmatic Fatecarver (186370): n=4399, median 1.0588, no change 0%; of the pairs that changed: median 1.0589; people 340
+   cast known for both: 0; cast-to-hit ms median nan
+   people with 8+ pairs: 149; almost never change (>80%): 0 people, 0 pairs, max magicka/stamina medians nan/nan; almost always change (<20%): 148 people, 3765 pairs, 16362/30662, median factor 1.0589

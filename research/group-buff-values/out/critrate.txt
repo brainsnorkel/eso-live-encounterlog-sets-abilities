@@ -1,0 +1,73 @@
+11165661 hits by players in groups; 768 abilities, 250 counted, holding 95.5% of the damage and 96.6% of the hits; critical share of the counted hits: 52.3%
+
+== large groups: 9615027 hits ==
+ each buff alone, the other three as they stand:
+  Major Savagery, Major Prophecy absent                      +14.19 points [+12.71, +15.57]  strata  26988  hits with   505156 without   168192  logs 140  critical without: 40.9%
+  Major Savagery, Major Prophecy standing                     +6.99 points [ +5.82,  +8.05]  strata  18592  hits with   346648 without   133109  logs 132  critical without: 56.9%
+  Major Prophecy, Major Savagery absent                       +3.72 points [ +2.63,  +5.01]  strata   7506  hits with   164791 without   102925  logs 125  critical without: 43.3%
+  Major Prophecy, Major Savagery standing                     +4.62 points [ +3.33,  +5.94]  strata   3808  hits with    93612 without    34567  logs  86  critical without: 55.9%
+  Minor Savagery, Minor Prophecy absent                       +7.40 points [ +6.97,  +7.92]  strata  56444  hits with  1195742 without   270946  logs 204  critical without: 40.9%
+  Minor Savagery, Minor Prophecy standing                     +1.06 points [ +0.66,  +1.72]  strata  15577  hits with   302255 without    66369  logs  49  critical without: 47.1%
+  Minor Prophecy, Minor Savagery absent                       +6.06 points [ +5.49,  +6.50]  strata  10917  hits with   240445 without    81900  logs  45  critical without: 40.6%
+  Minor Prophecy, Minor Savagery standing                     +0.42 points [ +0.19,  +0.67]  strata  34096  hits with   610001 without   368462  logs  57  critical without: 53.0%
+ the pairs:
+  either Minor (Savagery or Prophecy), Major pair alike       +7.16 points [ +6.82,  +7.56]  strata  69563  hits with  1649999 without   355643  logs 213  critical without: 41.0%
+  either Major (Savagery or Prophecy), Minor pair alike      +11.89 points [+11.01, +12.83]  strata  77894  hits with  1600664 without   611653  logs 221  critical without: 43.7%
+  either Minor, ticks only                                    +7.48 points [ +7.08,  +7.96]  strata  31207  hits with  1098730 without   223959  logs 212  critical without: 40.9%
+  either Minor, direct hits only                              +6.60 points [ +6.19,  +7.00]  strata  38356  hits with   551269 without   131684  logs 212  critical without: 41.1%
+ the floor: effects that should not move critical chance, the four buffs alike:
+  Major Courage                                               +0.14 points [ +0.01,  +0.26]  strata 223459  hits with  4023773 without  1482047  logs 211  critical without: 51.9%
+  Minor Courage                                               +0.18 points [ +0.07,  +0.31]  strata 182054  hits with  2152687 without  2224933  logs 209  critical without: 52.1%
+  Major Force                                                 +0.42 points [ +0.29,  +0.57]  strata 197756  hits with  2358501 without  2707449  logs 207  critical without: 54.1%
+  Lucent Echoes                                               +0.03 points [ -0.18,  +0.25]  strata  84982  hits with  1821208 without   462097  logs 178  critical without: 52.6%
+  Major Slayer                                                +0.26 points [ +0.16,  +0.37]  strata 235811  hits with  2498289 without  3017778  logs 178  critical without: 53.4%
+  Minor Berserk                                               +0.92 points [ +0.78,  +1.10]  strata 223624  hits with  3213595 without  1933547  logs 223  critical without: 48.5%
+  Major Resolve                                               +0.16 points [ +0.01,  +0.30]  strata 172657  hits with  3430012 without  1056635  logs 217  critical without: 53.0%
+  Minor Heroism                                               +0.20 points [ +0.06,  +0.36]  strata 176126  hits with  2096884 without  2072289  logs 197  critical without: 51.7%
+  Minor Endurance                                             +0.17 points [ +0.05,  +0.32]  strata 170096  hits with  2600834 without  1792524  logs 209  critical without: 53.6%
+  Major Expedition                                            -0.28 points [ -0.43,  -0.14]  strata 190547  hits with  1115974 without  3196233  logs 219  critical without: 56.0%
+  Minor Intellect                                             +0.16 points [ +0.01,  +0.31]  strata 165879  hits with  2543744 without  1672354  logs 203  critical without: 53.0%
+  Major Protection                                            +0.17 points [ -0.01,  +0.35]  strata 124928  hits with  1331617 without  1653842  logs 177  critical without: 48.9%
+  Major Breach                                                +0.78 points [ +0.65,  +0.90]  strata 310730  hits with  5012025 without  1822404  logs 222  critical without: 52.7%
+  Minor Breach                                                +1.06 points [ +0.91,  +1.21]  strata 287099  hits with  5098331 without  1219917  logs 226  critical without: 51.0%
+  Major Vulnerability                                         +0.45 points [ +0.34,  +0.56]  strata 274125  hits with  2619242 without  3645721  logs 201  critical without: 52.7%
+  Minor Vulnerability                                         +0.60 points [ +0.50,  +0.72]  strata 346424  hits with  4789890 without  2439652  logs 224  critical without: 53.3%
+  Minor Brittle                                               +0.30 points [ +0.21,  +0.39]  strata 366948  hits with  3680483 without  4019225  logs 221  critical without: 53.7%
+  Minor Maim                                                  +0.63 points [ +0.52,  +0.77]  strata 321383  hits with  4805479 without  2064988  logs 224  critical without: 53.0%
+  Taunt                                                       +0.58 points [ +0.47,  +0.70]  strata 322175  hits with  5263765 without  1820509  logs 221  critical without: 52.0%
+
+== small groups: 1175336 hits ==
+ each buff alone, the other three as they stand:
+  Major Savagery, Major Prophecy absent                      +11.99 points [ +9.12, +15.58]  strata   2652  hits with    22964 without    12876  logs  55  critical without: 37.8%
+  Major Savagery, Major Prophecy standing                     +9.21 points [ +0.23, +19.45]  strata    463  hits with     3812 without     1515  logs  11  critical without: 51.2%
+  Major Prophecy, Major Savagery absent                       +3.98 points [ +0.22,  +7.56]  strata    282  hits with     3183 without     2191  logs  13  critical without: 34.4%
+  Major Prophecy, Major Savagery standing                     +4.77 points [ +0.87, +13.19]  strata    600  hits with     6214 without     2767  logs  19  critical without: 49.6%
+  Minor Savagery, Minor Prophecy absent                       +9.02 points [ +8.02, +10.25]  strata  10699  hits with   130303 without    34150  logs 117  critical without: 33.8%
+  Minor Savagery, Minor Prophecy standing                     +0.24 points [  +nan,   +nan]  strata     55  hits with     1209 without      138  logs   2  critical without: 25.4%
+  Minor Prophecy, Minor Savagery absent                       +4.41 points [  +nan,   +nan]  strata    507  hits with     8911 without     2599  logs   4  critical without: 33.9%
+  Minor Prophecy, Minor Savagery standing                     +0.53 points [ -0.99,  +2.47]  strata   1226  hits with    10870 without     7734  logs   6  critical without: 46.9%
+ the pairs:
+  either Minor (Savagery or Prophecy), Major pair alike       +8.69 points [ +7.67,  +9.95]  strata  11384  hits with   144729 without    37132  logs 119  critical without: 33.9%
+  either Major (Savagery or Prophecy), Minor pair alike      +16.32 points [+14.79, +17.99]  strata  18886  hits with   165084 without    74555  logs 123  critical without: 38.3%
+  either Minor, ticks only                                    +9.49 points [ +8.31, +11.09]  strata   5321  hits with    95687 without    24470  logs 118  critical without: 33.5%
+  either Minor, direct hits only                              +7.25 points [ +6.02,  +8.45]  strata   6063  hits with    49042 without    12662  logs 118  critical without: 34.7%
+ the floor: effects that should not move critical chance, the four buffs alike:
+  Major Courage                                               +0.08 points [ -0.32,  +0.56]  strata  18829  hits with   194160 without    90422  logs  71  critical without: 49.7%
+  Minor Courage                                               +0.32 points [ -0.17,  +0.90]  strata  13116  hits with    90029 without   104988  logs  80  critical without: 42.6%
+  Major Force                                                 +0.58 points [ -0.06,  +1.30]  strata  11734  hits with    55902 without   132623  logs  66  critical without: 44.8%
+  Lucent Echoes                                               +0.31 points [ -0.68,  +1.47]  strata   3660  hits with    52342 without    14787  logs  49  critical without: 51.2%
+  Major Slayer                                                +0.02 points [ -0.65,  +1.09]  strata   2992  hits with    21419 without    25113  logs  20  critical without: 45.5%
+  Minor Berserk                                               +3.35 points [ +2.37,  +4.63]  strata  29070  hits with   233117 without   150759  logs 131  critical without: 43.4%
+  Major Resolve                                               +0.37 points [ +0.03,  +0.69]  strata  20587  hits with   210750 without   109907  logs 114  critical without: 44.9%
+  Minor Heroism                                               +0.09 points [ -0.41,  +0.74]  strata  14433  hits with   102289 without   111267  logs  43  critical without: 42.3%
+  Minor Endurance                                             -0.00 points [ -0.46,  +0.64]  strata   9597  hits with    97977 without    64856  logs  55  critical without: 44.7%
+  Major Expedition                                            -0.55 points [ -1.02,  +0.05]  strata  16168  hits with    56351 without   185526  logs 116  critical without: 55.3%
+  Minor Intellect                                             +0.05 points [ -0.39,  +0.71]  strata   9174  hits with    95061 without    57198  logs  47  critical without: 44.9%
+  Major Protection                                            -0.94 points [ -3.13,  +0.39]  strata   5003  hits with    37009 without    48052  logs  37  critical without: 42.2%
+  Major Breach                                                +0.80 points [ +0.49,  +1.15]  strata  54533  hits with   459693 without   272349  logs 122  critical without: 48.0%
+  Minor Breach                                                +0.78 points [ +0.55,  +1.02]  strata  73258  hits with   500394 without   371356  logs 138  critical without: 47.2%
+  Major Vulnerability                                         +0.64 points [ +0.21,  +1.07]  strata  24307  hits with   108770 without   260325  logs  79  critical without: 46.9%
+  Minor Vulnerability                                         +0.24 points [ +0.02,  +0.46]  strata  57610  hits with   277750 without   425394  logs 129  critical without: 47.0%
+  Minor Brittle                                               -0.05 points [ -0.32,  +0.29]  strata  50859  hits with   214570 without   423616  logs 116  critical without: 46.4%
+  Minor Maim                                                  +0.41 points [ +0.15,  +0.66]  strata  66192  hits with   383345 without   432357  logs 136  critical without: 47.4%
+  Taunt                                                       +0.84 points [ +0.53,  +1.12]  strata  53434  hits with   425259 without   304398  logs 122  critical without: 46.6%

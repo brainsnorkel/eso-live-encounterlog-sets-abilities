@@ -27,6 +27,25 @@ logs/
 *.tmp
 *.temp
 
+# The buff paper's survey (research/group-buff-values/, see its README): the
+# scans, and whatever holds a row per player, per fight or per log, stay on
+# the machine that holds the logs. The built page and PDF are committed only
+# as the site's copies (site/research/)
+research/*/data/
+research/*/data_knife/
+research/**/inc_data/
+research/**/ev/
+research/**/inc_logs.txt
+research/**/out_aab.json
+research/**/*.pkl
+research/**/*.npy
+research/**/*.npz
+research/**/*.err
+research/*/paper/paper.html
+research/*/paper/paper.site.html
+research/*/paper/paper.print.html
+research/*/paper/paper.pdf
+
 # IDE
 .vscode/
 .idea/

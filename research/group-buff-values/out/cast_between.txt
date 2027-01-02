@@ -1,0 +1,37 @@
+25238 pairs of ticks from two casts, alike at the hit (large groups); median gap 912 ms
+
+== Major Courage: cast made with it / cast made without ==
+  all ticks: C n=   358 median 1.0000 (no change 59%; in 1.03-1.09: 7%)   N n=  10584 later/earlier 1.0000 (no change 61%; in 1.03-1.09: 4%)
+    Werewolf Berserker Bleed       89147 n=   72  1.0000  no change 83%  cast gained 1.0000  cast lost 1.0000
+    Detonating Siphon             118766 n=   48  1.0000  no change 75%  cast gained 1.0000  cast lost 1.0000
+    Blockade of Frost              62951 n=   37  1.0000  no change 73%  cast gained 1.0000  cast lost 1.0000
+    Heavy Attack (Lightning)       18396 n=   34  1.0001  no change 44%  cast gained 1.0026  cast lost 1.0000
+
+== Powerful Assault: cast made with it / cast made without ==
+  all ticks: C n=   399 median 1.0000 (no change 53%; in 1.03-1.09: 6%)   N n=  10584 later/earlier 1.0000 (no change 61%; in 1.03-1.09: 4%)
+    Detonating Siphon             118766 n=  101  1.0000  no change 53%  cast gained 1.0008  cast lost 0.9989
+    Werewolf Berserker Bleed       89147 n=   95  1.0000  no change 81%  cast gained 1.0000  cast lost 1.0000
+    Wildfire Embers               263208 n=   36  1.0434  no change 3%  cast gained 1.1349  cast lost 0.8838
+    Blockade of Frost              62951 n=   33  1.0000  no change 67%  cast gained 1.0000  cast lost 1.0000
+
+== Minor Courage: cast made with it / cast made without ==
+  all ticks: C n=   236 median 1.0000 (no change 58%; in 1.03-1.09: 8%)   N n=  10584 later/earlier 1.0000 (no change 61%; in 1.03-1.09: 4%)
+    Werewolf Berserker Bleed       89147 n=   87  1.0000  no change 72%  cast gained 1.0000  cast lost 1.0000
+    Detonating Siphon             118766 n=   25  1.0000  no change 60%  cast gained 1.0005  cast lost 0.9982
+    Blockade of Frost              62951 n=   25  1.0000  no change 92%  cast gained 1.0000  cast lost 1.0000
+
+== Major Slayer: cast made with it / cast made without ==
+  all ticks: C n=   524 median 1.0000 (no change 59%; in 1.03-1.09: 5%)   N n=  10584 later/earlier 1.0000 (no change 61%; in 1.03-1.09: 4%)
+    Detonating Siphon             118766 n=  101  1.0000  no change 56%  cast gained 1.0010  cast lost 0.9994
+    Werewolf Berserker Bleed       89147 n=   79  1.0000  no change 82%  cast gained 1.0000  cast lost 1.0000
+    Blockade of Frost              62951 n=   68  1.0000  no change 84%  cast gained 1.0000  cast lost 1.0000
+    Wildfire Embers               263208 n=   27  1.1055  no change 4%  cast gained 1.1708  cast lost 0.8508
+
+== Minor Berserk: cast made with it / cast made without ==
+  all ticks: C n=   439 median 1.0000 (no change 54%; in 1.03-1.09: 5%)   N n=  10584 later/earlier 1.0000 (no change 61%; in 1.03-1.09: 4%)
+    Detonating Siphon             118766 n=   77  1.0000  no change 51%  cast gained 1.0016  cast lost 1.0000
+    Blockade of Frost              62951 n=   51  1.0000  no change 82%  cast gained 1.0000  cast lost 1.0000
+    Wildfire Embers               263208 n=   44  1.1127  no change 5%  cast gained 1.2058  cast lost 0.8787
+    Blockade of Storms             62990 n=   28  1.0000  no change 86%  cast gained 1.0000  cast lost 1.0000
+    Heavy Attack (Lightning)       18396 n=   26  1.0000  no change 46%  cast gained 1.0004  cast lost 0.9998
+    Werewolf Berserker Bleed       89147 n=   25  1.0000  no change 72%  cast gained 1.0000  cast lost 1.0000

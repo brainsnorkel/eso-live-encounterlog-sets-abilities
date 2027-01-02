@@ -1,0 +1,46 @@
+12 vet trial boss hits, fights spanning 30 s+: 5588028 hits, 1175 fights, total 6.445e+10
+
+=== Brutality or Sorcery ===
+
+Major Brutality or Sorcery: 673 joint pairs (56 logs), pooled median x1.0967; ticks x1.0952 direct x1.1034
+  joint pairs by version: eso.live.11.2 n=6 x1.1053, eso.live.11.3 n=23 x1.0569, eso.live.12.0 n=95 x1.1000, eso.live.12.1 n=549 x1.0970
+  reach 93.4%  (published 72.4%); players' hits only: 93.6%
+  abilities with 20+ joint pairs: 8, holding 8.4% of the damage under the effect
+  R1 reach x pooled median:              realized 8.98%  full 9.67%
+  R2 per ability, others at kind median: realized 9.24%  full 9.95%
+  R2b per ability, others at none:       realized 0.57%
+  R3 per ability winsorized mean:        realized 9.29%
+  published: realized 5.9%, full 8.4%
+  abilities with 20+ pairs of both this and Major Courage: 7; ratio to the effect's median: correlation 0.85, median |difference| 0.15; abilities under a quarter: joint 0, Courage 1
+  R2 on players' hits only: realized 9.25%
+
+Minor Brutality or Sorcery: 7986 joint pairs (194 logs), pooled median x1.0500; ticks x1.0498 direct x1.0502
+  joint pairs by version: eso.live.11.2 n=1333 x1.0484, eso.live.11.3 n=2326 x1.0489, eso.live.12.0 n=1534 x1.0480, eso.live.12.1 n=2793 x1.0526
+  reach 83.7%  (published 83.7%); players' hits only: 83.8%
+  abilities with 20+ joint pairs: 56, holding 55.5% of the damage under the effect
+  R1 reach x pooled median:              realized 4.15%  full 5.00%
+  R2 per ability, others at kind median: realized 4.01%  full 4.85%
+  R2b per ability, others at none:       realized 2.12%
+  R3 per ability winsorized mean:        realized 4.32%
+  published: realized 4.1%, full 5.0%
+  abilities with 20+ pairs of both this and Major Courage: 56; ratio to the effect's median: correlation 0.86, median |difference| 0.04; abilities under a quarter: joint 12, Courage 14
+  R2 on players' hits only: realized 4.01%
+
+=== Minor Savagery or Prophecy ===
+  reach 92.7%, reach on counted abilities 86.8%; counted hold 93.5% of the damage
+  cells with a usable ratio: 99.3%
+  measured critical bonus (critical / normal - 1, in 123948 player-ability-fight cells): weighted mean 1.135; median of cells 1.150
+  critical share of counted hits under the buff: 0.540; without: 0.429
+  delta 6.00 points: pooled factor x1.0441, R1 realized 3.80%; R2 per player realized 3.77%
+  delta 6.87 points: pooled factor x1.0508, R1 realized 4.38%; R2 per player realized 4.34%
+  published: realized 3.7% (at 6.87: 4.3%), full 4.0%
+  interaction: summing this row and the critical-damage row overstates the joint by about 0.98% of the damage (delta x (b - own b) on the buffed counted hits; own b taken as 0.83)
+
+=== provided.py recount, 12 vet trial boss hits, players' hits only ===
+  Major Courage                reach 78.6%: own only 4.8%, other's only 73.7%, both 0.0%, neither 0.0%; own bit without the effect bit 0.00%, other bit without it 0.00%
+  Major Brutality or Sorcery   reach 93.6%: own only 36.6%, other's only 24.9%, both 23.8%, neither 8.3%; own bit without the effect bit 0.00%, other bit without it 0.00%
+      of 'both': Major Brutality own and Major Sorcery other's 0.2%; the reverse 0.2%
+  Minor Brutality or Sorcery   reach 83.8%: own only 5.4%, other's only 72.7%, both 5.8%, neither 0.0%; own bit without the effect bit 0.00%, other bit without it 0.00%
+      of 'both': Minor Brutality own and Minor Sorcery other's 2.3%; the reverse 3.4%
+  Minor Savagery or Prophecy   reach 92.8%: own only 13.7%, other's only 74.4%, both 4.8%, neither 0.0%; own bit without the effect bit 0.00%, other bit without it 0.00%
+      of 'both': Minor Savagery own and Minor Prophecy other's 3.1%; the reverse 1.6%

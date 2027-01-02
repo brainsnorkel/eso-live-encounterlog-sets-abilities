@@ -12,6 +12,7 @@ The [README](../README.md) covers installing the app and turning on logging. Thi
 | [reference/encounterlog-format.md](reference/encounterlog-format.md) | The encounter log's line types and fields. |
 | [reference/gear-slots.md](reference/gear-slots.md) | The gear part of a `PLAYER_INFO` line: slot names, item fields, and what the log leaves out. |
 | [reference/damage-and-mitigation.md](reference/damage-and-mitigation.md) | The damage and mitigation formulas, each term checked against pairs of hits in real logs, and what a log gives each term, for assessing and comparing builds. |
+| [The research papers](https://esologtail.com/#research) | Not in this folder. The published pages are under [`site/research/`](../site/research/), and the buff paper's source, with its survey's tools and results, under [`research/group-buff-values/`](../research/group-buff-values/README.md). |
 | [research/esohub-icons-and-tooltips.md](research/esohub-icons-and-tooltips.md) | Research notes (October 2026) on ESO-Hub's tooltip API and page links, and on extracting ability icons from the game files. |
 | [archive/](archive/README.md) | Documents from the terminal version, kept for their history. |
 

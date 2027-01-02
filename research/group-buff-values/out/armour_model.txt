@@ -1,0 +1,69 @@
+70992 armour pairs, 1298 people
+
+== which K fits (total absolute misfit of the log ratio, each player's P refitted) ==
+  K= 40000  mean |misfit| = 0.02564   (68503 pairs, 820 people)
+  K= 45000  mean |misfit| = 0.02210   (68503 pairs, 820 people)
+  K= 48000  mean |misfit| = 0.02093   (68503 pairs, 820 people)
+  K= 50000  mean |misfit| = 0.02067   (68503 pairs, 820 people)
+  K= 52000  mean |misfit| = 0.02088   (68503 pairs, 820 people)
+  K= 55000  mean |misfit| = 0.02172   (68503 pairs, 820 people)
+  K= 60000  mean |misfit| = 0.02368   (68503 pairs, 820 people)
+  K= 66000  mean |misfit| = 0.02615   (68503 pairs, 820 people)
+  K= 75000  mean |misfit| = 0.02955   (68503 pairs, 820 people)
+  best: 50000
+  own penetration fitted, large groups (789 people): p10 1600 p25 3200 median 5200 p75 6800 p90 8320
+  own penetration fitted, small groups (31 people): p10 2000 p25 2800 median 4600 p75 7250 p90 7900
+  fit at K=50000: median |misfit| 0.0092; within 0.5%: 38.5%; within 1%: 52.0%; within 2%: 68.0%
+    Major Breach           n= 10398  observed median 1.1485  model median 1.1484
+    Minor Breach           n=  5776  observed median 1.0743  model median 1.0718
+    Crusher                n= 29210  observed median 1.0399  model median 1.0453
+    Roar of Alkosh         n=  5381  observed median 1.0733  model median 1.0654
+    Crimson Oath's Rive    n=  3866  observed median 1.0546  model median 1.0644
+    Tremorscale            n=  4243  observed median 1.0422  model median 1.0557
+    Runic Sunder           n=  4363  observed median 1.0468  model median 1.0474
+    Crystal Weapon         n=  5266  observed median 1.0208  model median 1.0213
+    the pairs of these debuffs with Exploitation standing at both hits: n=6026, median |misfit| 0.0075, mean 0.0187
+
+== Exploitation's pairs against the model, which was not fitted to them (1278 of 1331 by a player with a fitted penetration) ==
+  large, resistance left for it: all                  all     n= 1229 logs= 40  observed median 1.0227 [1.0096, 1.0458]  model median 1.0000
+  large, resistance left for it: all                  gained  n=  723 logs= 39  observed median 1.0435 [1.0178, 1.0632]  model median 1.0000
+  large, resistance left for it: all                  faded   n=  506 logs= 32  observed median 1.0054 [1.0000, 1.0266]  model median 1.0000
+  large, resistance left for it: none left            all     n=  629 logs= 30  observed median 1.0008 [1.0000, 1.0031]  model median 1.0000
+  large, resistance left for it: none left            gained  n=  367 logs= 29  observed median 1.0064 [1.0034, 1.0099]  model median 1.0000
+  large, resistance left for it: none left            faded   n=  262 logs= 23  observed median 1.0000 [0.9993, 1.0000]  model median 1.0000
+  large, resistance left for it: part of 2,974 left   all     n=  156 logs= 23  observed median 1.0307 [1.0095, 1.0443]  model median 1.0324
+  large, resistance left for it: part of 2,974 left   gained  n=   72 logs= 18  observed median 1.0422 [1.0310, 1.0525]  model median 1.0305
+  large, resistance left for it: part of 2,974 left   faded   n=   84 logs= 18  observed median 1.0179 [1.0052, 1.0304]  model median 1.0324
+  large, resistance left for it: 2,974 or more left   all     n=  444 logs= 35  observed median 1.0731 [1.0702, 1.0776]  model median 1.0699
+  large, resistance left for it: 2,974 or more left   gained  n=  284 logs= 34  observed median 1.0783 [1.0727, 1.0816]  model median 1.0699
+  large, resistance left for it: 2,974 or more left   faded   n=  160 logs= 20  observed median 1.0667 [1.0646, 1.0736]  model median 1.0693
+  small, resistance left for it: all                  all     n=   49 logs=  3  observed median 1.0703 [nan, nan]  model median 1.0711
+  small, resistance left for it: all                  gained  n=   47 logs=  3  observed median 1.0708 [nan, nan]  model median 1.0711
+  small, resistance left for it: 2,974 or more left   all     n=   48 logs=  3  observed median 1.0706 [nan, nan]  model median 1.0711
+  small, resistance left for it: 2,974 or more left   gained  n=   46 logs=  3  observed median 1.0712 [nan, nan]  model median 1.0711
+
+ctx                            12 vet trial       2-4 vet       2-4 normal      
+scope                                  boss   all    boss   all       boss   all
+dmg share with fitted P               0.953 0.953   0.954 0.956      0.906 0.945
+at cap                                0.402 0.309   0.086 0.053      0.045 0.010
+mean resistance left                   2083  3330    4069  6176       7199 10417
+damage lost to resistance left        0.045 0.074   0.087 0.133      0.151 0.215
+all armour debuffs: realized          0.296 0.257   0.263 0.199      0.173 0.086
+Major Breach: realized                0.103 0.095   0.122 0.101      0.092 0.043
+Major Breach: full                    0.113 0.122   0.142 0.149      0.152 0.158
+Minor Breach: realized                0.047 0.047   0.058 0.046      0.055 0.035
+Minor Breach: full                    0.048 0.055   0.066 0.070      0.073 0.078
+Crusher: realized                     0.019 0.015   0.024 0.016      0.006 0.002
+Crusher: full                         0.030 0.034   0.044 0.048      0.049 0.053
+Roar of Alkosh: realized              0.012 0.012   0.000 0.000      0.001 0.001
+Roar of Alkosh: full                  0.053 0.071   0.078 0.103      0.121 0.146
+Crimson Oath's Rive: realized         0.002 0.002   0.004 0.003      0.002 0.001
+Crimson Oath's Rive: full             0.034 0.045   0.061 0.070      0.080 0.089
+Tremorscale: realized                 0.004 0.003   0.002 0.003      0.000 0.000
+Tremorscale: full                     0.029 0.037   0.048 0.056      0.059 0.066
+Runic Sunder: realized                0.006 0.005   0.006 0.005      0.000 0.000
+Runic Sunder: full                    0.026 0.032   0.043 0.047      0.049 0.055
+Crystal Weapon: realized              0.001 0.001   0.000 0.000      0.000 0.000
+Crystal Weapon: full                  0.012 0.015   0.019 0.021      0.023 0.025
+Exploitation: realized                0.003 0.003   0.001 0.001      0.002 0.001
+Exploitation: full                    0.031 0.040   0.052 0.060      0.067 0.075

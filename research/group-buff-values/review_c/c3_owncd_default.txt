@@ -1,0 +1,3 @@
+people known: 1130 of 5061; 12 vet trial boss critical damage from people at the default 72: 2.6%
+damage-weighted mean own critical damage of the known: 72.7; unweighted median 72.0
+damage-weighted share of each person's critical pairs at 122+ (near the cap): known 38.0%; default people 82.1%

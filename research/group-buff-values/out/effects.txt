@@ -1,0 +1,396 @@
+5040759 pairs; 915669 null, 1158764 one real effect, 236298 one placebo, 2730028 more than one
+
+== Noise floor: pairs with no followed real effect changed (later / earlier) ==
+  direct hits        n=  424811  equal=0.307  <0.2%=0.506  <1%=0.748  <2%=0.850  <5%=0.928  median=1.0009  mean=1.0045
+  ticks              n=  390219  equal=0.328  <0.2%=0.430  <1%=0.598  <2%=0.696  <5%=0.824  median=1.0007  mean=1.0130
+  direct, same bar   n=  413504  equal=0.307  <0.2%=0.509  <1%=0.751  <2%=0.853  <5%=0.931  median=1.0009  mean=1.0042
+  ticks, same bar    n=  342679  equal=0.330  <0.2%=0.436  <1%=0.607  <2%=0.704  <5%=0.830  median=1.0007  mean=1.0126
+
+pairs with one effect changed: 1395062 of which clear of the instant of change: 1123550
+
+== Placebos (effects the damage formula does not read) ==
+              effect       on group     hits     n  logs  people median     lo     hi    p25    p75 same   gain   fade
+     Major Cowardice   target large critical  3051   120     429 1.0000 1.0000 1.0000 0.9983 1.0066 0.43 1.0013 0.9991
+     Major Cowardice   target large   normal  2332   114     434 1.0000 1.0000 1.0000 1.0000 1.0063 0.50 1.0002 1.0000
+        Major Defile   target large critical  7822   180     705 1.0000 1.0000 1.0000 0.9978 1.0096 0.38 1.0024 0.9990
+        Major Defile   target large   normal  6424   182     726 1.0000 1.0000 1.0000 0.9986 1.0071 0.45 1.0009 1.0000
+       Major Evasion attacker large critical  2042   188     321 0.9991 0.9991 0.9992 0.9915 1.0000 0.43 1.0020 0.9991
+       Major Evasion attacker large   normal  1187   177     260 0.9991 0.9991 0.9992 0.9896 1.0000 0.43 1.0007 0.9991
+    Major Expedition attacker large critical  4236   199     477 1.0000 1.0000 1.0000 0.9922 1.0058 0.37 1.0026 0.9991
+    Major Expedition attacker large   normal  2804   197     460 1.0000 1.0000 1.0000 0.9929 1.0019 0.42 1.0000 0.9993
+       Major Heroism attacker large critical  8354   132     368 1.0000 1.0000 1.0000 0.9952 1.0068 0.37 1.0017 0.9987
+       Major Heroism attacker large   normal  8646   148     413 1.0000 1.0000 1.0000 0.9979 1.0042 0.46 1.0005 1.0000
+          Major Maim   target large critical  5878   171     634 1.0000 1.0000 1.0000 0.9975 1.0040 0.44 1.0012 0.9990
+          Major Maim   target large   normal  4318   175     693 1.0000 1.0000 1.0000 0.9987 1.0022 0.52 1.0000 1.0000
+    Major Protection attacker large critical  1103    78     203 1.0011 1.0000 1.0034 0.9983 1.0222 0.28 1.0040 1.0000
+    Major Protection attacker large   normal  1257   112     237 1.0000 1.0000 1.0000 1.0000 1.0194 0.42 1.0000 1.0000
+       Major Resolve attacker large critical  4901   196     584 1.0000 1.0000 1.0000 0.9956 1.0081 0.37 1.0017 0.9989
+       Major Resolve attacker large   normal  3976   203     659 1.0000 1.0000 1.0000 0.9990 1.0069 0.47 1.0006 1.0000
+     Minor Cowardice   target large critical  1807    71     218 1.0000 1.0000 1.0000 0.9955 1.0092 0.35 1.0017 0.9990
+     Minor Cowardice   target large   normal  1453    65     228 1.0000 1.0000 1.0000 0.9975 1.0069 0.41 1.0006 0.9993
+        Minor Defile   target large critical   681    66     203 1.0000 1.0000 1.0000 0.9986 1.0010 0.56 1.0005 0.9996
+        Minor Defile   target large   normal   554    72     184 1.0000 1.0000 1.0000 0.9992 1.0013 0.58 1.0007 1.0000
+     Minor Endurance attacker large critical   373    30      76 1.0054 1.0000 1.0283 0.9992 1.0380 0.24 1.0115 1.0000
+     Minor Endurance attacker large   normal   324    30      83 1.0000 1.0000 1.0042 1.0000 1.0354 0.42 1.0006 1.0000
+       Minor Evasion attacker large critical  1258   113     287 1.0000 1.0000 1.0000 0.9963 1.0102 0.33 1.0032 0.9981
+       Minor Evasion attacker large   normal   933   118     290 1.0000 1.0000 1.0000 1.0000 1.0057 0.53 1.0000 1.0000
+    Minor Expedition attacker large critical   488    76     137 1.0000 1.0000 1.0000 0.9926 1.0069 0.33 1.0020 0.9991
+    Minor Expedition attacker large   normal   411    68     135 1.0000 1.0000 1.0000 0.9957 1.0062 0.43 1.0000 1.0000
+     Minor Fortitude attacker large critical  1222    81     230 1.0000 1.0000 1.0000 0.9964 1.0049 0.41 1.0011 0.9989
+     Minor Fortitude attacker large   normal   963    84     248 1.0000 1.0000 1.0000 0.9967 1.0047 0.42 1.0009 0.9992
+       Minor Heroism attacker large critical  3263   142     435 1.0000 1.0000 1.0000 0.9975 1.0218 0.33 1.0031 0.9998
+       Minor Heroism attacker large   normal  2798   142     466 1.0000 1.0000 1.0000 0.9992 1.0134 0.43 1.0005 1.0000
+     Minor Intellect attacker large critical   240    29      68 1.0000 1.0000 1.0009 0.9942 1.0098 0.32 1.0014 0.9970
+     Minor Intellect attacker large   normal   178    31      67 1.0000 1.0000 1.0004 0.9986 1.0051 0.43 1.0009 1.0000
+     Minor Lifesteal   target large critical  4269   170     632 1.0006 1.0000 1.0009 1.0000 1.0119 0.39 1.0024 0.9993
+     Minor Lifesteal   target large   normal  3209   169     651 1.0000 1.0000 1.0000 1.0000 1.0062 0.50 1.0000 1.0000
+  Minor Magickasteal   target large critical   477    52     116 1.0000 1.0000 1.0000 0.9990 1.0021 0.53 1.0010 0.9995
+  Minor Magickasteal   target large   normal   449    51     120 1.0000 1.0000 1.0000 0.9997 1.0008 0.67 1.0000 1.0000
+          Minor Maim   target large critical  4705   197     675 1.0000 1.0000 1.0000 0.9978 1.0099 0.36 1.0034 0.9988
+          Minor Maim   target large   normal  3381   190     695 1.0000 1.0000 1.0000 0.9992 1.0056 0.48 1.0008 1.0000
+       Minor Mending attacker large critical   123    50      51 1.0000 1.0000 1.0000 0.9967 1.0015 0.46 1.0000 1.0000
+       Minor Mending attacker large   normal   411    99     106 1.0000 1.0000 1.0000 1.0000 1.0000 0.73 1.0000 1.0000
+    Minor Protection attacker large critical  2598   165     386 1.0000 1.0000 1.0000 0.9957 1.0071 0.36 1.0026 0.9989
+    Minor Protection attacker large   normal  2384   177     433 1.0000 1.0000 1.0000 0.9988 1.0022 0.51 1.0000 1.0000
+       Minor Resolve attacker large critical  6240   208     634 1.0000 1.0000 1.0000 0.9976 1.0116 0.34 1.0036 0.9990
+       Minor Resolve attacker large   normal  3882   210     618 1.0000 1.0000 1.0000 0.9983 1.0092 0.39 1.0019 0.9992
+     Minor Toughness attacker large critical  1060   128     257 1.0000 1.0000 1.0000 0.9952 1.0056 0.38 1.0017 0.9989
+     Minor Toughness attacker large   normal   865   125     255 1.0000 1.0000 1.0000 0.9979 1.0059 0.45 1.0007 1.0000
+      Minor Vitality attacker large critical 14840   174     732 1.0000 1.0000 1.0000 0.9941 1.0048 0.38 1.0015 0.9984
+      Minor Vitality attacker large   normal 13388   177     803 1.0000 1.0000 1.0000 0.9985 1.0008 0.54 1.0000 1.0000
+Off Balance Immunity   target large critical  2881   187     606 0.9993 0.9992 0.9996 0.9942 1.0000 0.51 0.9991 0.9993
+Off Balance Immunity   target large   normal  2144   187     571 1.0000 1.0000 1.0000 0.9975 1.0000 0.56 1.0000 1.0000
+               Taunt   target large critical  3454   193     656 1.0000 1.0000 1.0000 0.9955 1.0033 0.41 1.0014 0.9989
+               Taunt   target large   normal  3004   192     662 1.0000 1.0000 1.0000 0.9979 1.0018 0.50 1.0000 1.0000
+     Major Cowardice   target small critical   310    28      25 1.0000 1.0000 1.0000 0.9935 1.0081 0.38 1.0035 0.9991
+     Major Cowardice   target small   normal   311    27      35 1.0000 1.0000 1.0000 1.0000 1.0014 0.56 1.0000 1.0000
+        Major Defile   target small critical   175    36      25 1.0031 1.0000 1.0102 0.9975 1.0627 0.21 1.0099 0.9964
+        Major Defile   target small   normal   154    35      29 1.0000 1.0000 1.0000 1.0000 1.0084 0.51 1.0000 1.0000
+       Major Evasion attacker small critical   326    75      13 0.9944 0.9915 0.9965 0.9793 1.0000 0.25 0.9957 0.9944
+       Major Evasion attacker small   normal   206    59      14 0.9938 0.9924 0.9969 0.9805 1.0000 0.29 1.0074 0.9935
+    Major Expedition attacker small critical   526    88      32 0.9971 0.9939 0.9990 0.9847 1.0015 0.23 1.0086 0.9939
+    Major Expedition attacker small   normal   337    74      36 0.9992 0.9977 1.0000 0.9863 1.0025 0.28 1.0000 0.9975
+       Major Heroism attacker small critical   208    22      11 1.0000 0.9939 1.0000 0.9890 1.0053 0.27 1.0029 0.9942
+       Major Heroism attacker small   normal   364    37      22 1.0000 1.0000 1.0000 1.0000 1.0000 0.60 1.0000 1.0000
+          Major Maim   target small critical   567    69      39 1.0053 1.0024 1.0081 1.0000 1.0195 0.23 1.0108 0.9981
+          Major Maim   target small   normal   723    72      54 1.0000 1.0000 1.0000 1.0000 1.0048 0.56 1.0000 1.0000
+    Major Protection attacker small critical    51    10       8 1.0000 0.9899 1.0063 0.9667 1.0098 0.14 1.0073 0.9821
+    Major Protection attacker small   normal   105    15      17 1.0000 1.0000 1.0000 1.0000 1.0012 0.62 1.0000 1.0000
+       Major Resolve attacker small critical   566    77      38 1.0000 1.0000 1.0000 0.9906 1.0117 0.24 1.0064 0.9958
+       Major Resolve attacker small   normal   771    85      56 1.0000 1.0000 1.0000 1.0000 1.0096 0.50 1.0000 1.0000
+     Minor Cowardice   target small critical   259    26      18 1.0017 1.0000 1.0162 0.9935 1.0354 0.21 1.0169 0.9939
+     Minor Cowardice   target small   normal   282    24      23 1.0000 1.0000 1.0068 1.0000 1.0158 0.48 1.0000 1.0000
+        Minor Defile   target small critical    99     8      10 1.0000 1.0000 1.0000 0.9913 1.0081 0.41 1.0000 1.0000
+        Minor Defile   target small   normal   110     9      11 1.0000 1.0000 1.0000 1.0000 1.0295 0.48 1.0002 1.0000
+       Minor Evasion attacker small critical   188    50      25 1.0022 1.0000 1.0049 0.9984 1.0157 0.25 1.0065 0.9980
+       Minor Evasion attacker small   normal   254    55      36 1.0000 1.0000 1.0000 1.0000 1.0057 0.53 1.0000 1.0000
+    Minor Expedition attacker small critical    48     7       6 0.9962 0.9717 1.0000 0.9698 1.0123 0.10 1.0051 0.9876
+    Minor Expedition attacker small   normal    48     6       6 1.0000 0.9781 1.0000 0.9808 1.0000 0.40 1.0000 0.9855
+     Minor Fortitude attacker small critical    46     6       8 1.0000 0.9978 1.0046 0.9962 1.0077 0.30 1.0074 0.9977
+     Minor Fortitude attacker small   normal    46     5       8 1.0024 1.0000 1.0126 0.9993 1.0209 0.20 1.0155 0.9968
+       Minor Heroism attacker small critical   572    25      19 1.0075 1.0034 1.0133 0.9964 1.0387 0.17 1.0313 1.0000
+       Minor Heroism attacker small   normal   997    27      24 1.0000 1.0000 1.0000 1.0000 1.0166 0.53 1.0000 1.0000
+     Minor Lifesteal   target small critical   196    24      22 1.0047 1.0010 1.0100 1.0000 1.0165 0.26 1.0099 0.9933
+     Minor Lifesteal   target small   normal   234    23      28 1.0000 1.0000 1.0000 1.0000 1.0066 0.53 1.0000 1.0000
+          Minor Maim   target small critical   739    84      44 1.0000 1.0000 1.0041 0.9976 1.0151 0.29 1.0081 0.9978
+          Minor Maim   target small   normal   811    79      67 1.0000 1.0000 1.0000 1.0000 1.0067 0.51 1.0000 1.0000
+       Minor Mending attacker small   normal    84    25      18 1.0000 1.0000 1.0000 1.0000 1.0000 0.83 1.0000 1.0000
+    Minor Protection attacker small critical   221    34      25 1.0000 1.0000 1.0009 0.9968 1.0068 0.39 1.0054 0.9994
+    Minor Protection attacker small   normal   296    35      26 1.0000 1.0000 1.0000 1.0000 1.0000 0.66 1.0000 1.0000
+       Minor Resolve attacker small critical   405    63      22 1.0010 1.0000 1.0030 0.9969 1.0169 0.26 1.0071 0.9967
+       Minor Resolve attacker small   normal   441    63      34 1.0000 1.0000 1.0005 0.9976 1.0154 0.37 1.0035 1.0000
+     Minor Toughness attacker small critical    77    19      12 1.0000 0.9990 1.0018 0.9867 1.0108 0.23 1.0094 0.9878
+     Minor Toughness attacker small   normal    83    21      15 1.0000 1.0000 1.0000 1.0000 1.0046 0.54 1.0000 1.0000
+      Minor Vitality attacker small critical   684    12      27 1.0000 0.9984 1.0000 0.9926 1.0037 0.38 1.0022 0.9959
+      Minor Vitality attacker small   normal  1172    15      36 1.0000 1.0000 1.0000 1.0000 1.0000 0.63 1.0000 1.0000
+Off Balance Immunity   target small critical    73    22      19 1.0000 0.9990 1.0000 0.9980 1.0000 0.63 1.0414 1.0000
+Off Balance Immunity   target small   normal    90    35      33 1.0000 1.0000 1.0000 0.9991 1.0000 0.67    NaN 1.0000
+               Taunt   target small critical   342    74      35 1.0000 1.0000 1.0012 0.9980 1.0131 0.35 1.0051 0.9988
+               Taunt   target small   normal   560    78      58 1.0000 1.0000 1.0000 1.0000 1.0007 0.64 1.0000 1.0000
+    Major Expedition attacker  solo critical   165     8       2 0.9893 0.9827 0.9937 0.9650 1.0074 0.10 1.0126 0.9798
+    Major Expedition attacker  solo   normal    74    10       3 0.9946 0.9890 1.0000 0.9681 1.0068 0.18 1.0131 0.9890
+       Major Resolve attacker  solo critical   105     9       1 0.9932 0.9862 1.0000 0.9533 1.0083 0.15 1.0165 0.9796
+       Major Resolve attacker  solo   normal    58    11       4 0.9998 0.9870 1.0000 0.9780 1.0000 0.36 1.0000 0.9886
+          Minor Maim   target  solo critical    47     6       3 1.0379 1.0039 1.8871 1.0092 1.0746 0.06 1.0454 0.9968
+          Minor Maim   target  solo   normal    56     9       9 1.0210 1.0000 1.0313 1.0000 1.0642 0.21 1.0259 1.0000
+       Minor Resolve attacker  solo   normal   126     7       1 1.0000 0.9975 1.0020 0.9837 1.0069 0.21 1.0061 0.9889
+
+== Real candidates ==
+                        effect       on group     hits     n  logs  people median     lo     hi    p25    p75 same   gain   fade
+                 Aura of Pride attacker large critical  3317    65     207 1.0302 1.0291 1.0312 1.0097 1.0398 0.08 1.0356 1.0238
+                 Aura of Pride attacker large   normal  2575    65     220 1.0338 1.0321 1.0361 1.0177 1.0485 0.08 1.0386 1.0289
+              Bright Harbinger attacker large critical   943    56     142 1.0386 1.0364 1.0407 1.0204 1.0552 0.09 1.0435 1.0328
+              Bright Harbinger attacker large   normal   930    59     164 1.0412 1.0401 1.0427 1.0224 1.0586 0.09 1.0441 1.0368
+ Bright Harbinger (its caster) attacker large   normal    51    21      14 1.0865 1.0552 1.1014 1.0527 1.1115 0.04 1.1014 1.0691
+            Calculated Defense attacker large critical  1800    63     198 1.0270 1.0252 1.0279 1.0039 1.0382 0.10 1.0317 1.0182
+            Calculated Defense attacker large   normal  1746    63     217 1.0275 1.0267 1.0281 1.0064 1.0340 0.11 1.0300 1.0207
+                       Empower attacker large critical  2839   179     260 1.0000 1.0000 1.0000 0.9943 1.0293 0.31 1.0010 1.0000
+                       Empower attacker large   normal  2657   190     258 1.0000 1.0000 1.0000 0.9985 1.0121 0.44 1.0000 1.0000
+                  Exploitation attacker large critical   727    41      95 1.0227 1.0087 1.0491 1.0000 1.0736 0.17 1.0519 1.0000
+                  Exploitation attacker large   normal   657    37     100 1.0173 1.0051 1.0377 1.0000 1.0694 0.22 1.0349 1.0025
+                 Fated Fortune attacker large critical  7447   197     429 1.0646 1.0627 1.0660 1.0464 1.1264 0.03 1.0775 1.0567
+                 Fated Fortune attacker large   normal  3845   202     397 1.0073 1.0015 1.0149 1.0000 1.1305 0.27 1.0471 1.0000
+                 Lucent Echoes attacker large critical  2701   142     495 1.0534 1.0523 1.0544 1.0171 1.0632 0.07 1.0570 1.0484
+                 Lucent Echoes attacker large   normal  2394   140     488 1.0000 1.0000 1.0000 0.9981 1.0024 0.50 1.0000 1.0000
+                Magical Banner attacker large critical  5306    82     336 1.0322 1.0304 1.0343 1.0000 1.0466 0.13 1.0385 1.0238
+                Magical Banner attacker large   normal  4404    86     392 1.0371 1.0349 1.0394 1.0000 1.0512 0.14 1.0425 1.0320
+                 Major Berserk attacker large critical  5571   172     600 1.0659 1.0645 1.0677 1.0519 1.0824 0.01 1.0723 1.0606
+                 Major Berserk attacker large   normal  4871   163     662 1.0722 1.0709 1.0737 1.0548 1.0875 0.01 1.0776 1.0668
+               Major Brutality attacker large critical   337    58      80 1.0800 1.0517 1.0913 1.0057 1.1133 0.14 1.0940 1.0619
+               Major Brutality attacker large   normal   469    84     107 1.0778 1.0454 1.0956 1.0000 1.1096 0.27 1.0822 1.0760
+                 Major Courage attacker large critical 14605   205     827 1.0551 1.0543 1.0558 1.0282 1.0676 0.09 1.0600 1.0497
+                 Major Courage attacker large   normal 11071   205     930 1.0607 1.0593 1.0620 1.0336 1.0848 0.09 1.0652 1.0558
+                   Major Force attacker large critical  6856   185     677 1.0607 1.0506 1.0762 1.0090 1.1015 0.09 1.0869 1.0465
+                   Major Force attacker large   normal  5416   183     750 1.0000 1.0000 1.0000 0.9965 1.0022 0.47 1.0005 1.0000
+                Major Prophecy attacker large critical   230    42      39 1.0180 1.0004 1.0265 1.0000 1.0517 0.24 1.0248 1.0012
+                Major Prophecy attacker large   normal   327    65      50 1.0000 1.0000 1.0084 1.0000 1.0374 0.41 1.0073 1.0000
+                Major Savagery attacker large critical  1708   135     168 1.0359 1.0252 1.0471 0.9986 1.0908 0.09 1.0452 1.0219
+                Major Savagery attacker large   normal  1512   138     173 1.0160 1.0080 1.0216 0.9919 1.0621 0.14 1.0204 1.0078
+                  Major Slayer attacker large critical 11476   163     703 1.0705 1.0689 1.0725 1.0557 1.0863 0.00 1.0748 1.0647
+                  Major Slayer attacker large   normal  9215   165     748 1.0748 1.0725 1.0765 1.0565 1.0903 0.01 1.0778 1.0695
+                 Major Sorcery attacker large critical   941   104     188 1.0000 1.0000 1.0000 0.9969 1.0082 0.42 1.0009 0.9991
+                 Major Sorcery attacker large   normal   551    94     146 1.0000 1.0000 1.0006 0.9991 1.0123 0.40 1.0016 1.0000
+              Merciless Charge attacker large critical  3440   191     378 1.0551 1.0500 1.0590 1.0000 1.0808 0.18 1.0478 1.0572
+              Merciless Charge attacker large   normal  2049   185     324 1.0557 1.0471 1.0603 1.0000 1.0800 0.18 1.0519 1.0564
+                 Minor Berserk attacker large critical 10296   212     808 1.0350 1.0341 1.0358 1.0218 1.0478 0.05 1.0395 1.0296
+                 Minor Berserk attacker large   normal 10945   214     929 1.0396 1.0387 1.0407 1.0264 1.0489 0.03 1.0423 1.0352
+               Minor Brutality attacker large critical  5295   169     605 1.0249 1.0134 1.0368 1.0000 1.0553 0.22 1.0367 1.0000
+               Minor Brutality attacker large   normal  4358   160     665 1.0324 1.0167 1.0450 1.0000 1.0550 0.26 1.0445 1.0000
+                 Minor Courage attacker large critical  9465   192     627 1.0285 1.0277 1.0292 1.0113 1.0542 0.08 1.0332 1.0241
+                 Minor Courage attacker large   normal  8193   188     699 1.0326 1.0316 1.0334 1.0150 1.0475 0.09 1.0354 1.0288
+                   Minor Force attacker large critical  5325   187     483 1.0308 1.0234 1.0361 1.0000 1.0540 0.17 1.0413 1.0175
+                   Minor Force attacker large   normal  4605   186     502 1.0000 1.0000 1.0011 0.9993 1.0316 0.35 1.0055 1.0000
+                Minor Prophecy attacker large critical  1496    54     225 1.0000 1.0000 1.0000 0.9975 1.0083 0.37 1.0020 0.9989
+                Minor Prophecy attacker large   normal  1333    53     239 1.0000 1.0000 1.0000 0.9990 1.0079 0.44 1.0000 1.0000
+                Minor Savagery attacker large critical   796   119     196 1.0000 1.0000 1.0018 1.0000 1.0209 0.35 1.0052 0.9993
+                Minor Savagery attacker large   normal  1122   155     270 1.0000 1.0000 1.0000 1.0000 1.0114 0.45 1.0000 1.0000
+                 Minor Sorcery attacker large critical  4316   114     527 1.0024 1.0004 1.0079 0.9989 1.0470 0.27 1.0078 1.0000
+                 Minor Sorcery attacker large   normal  3357   110     532 1.0000 1.0000 1.0042 1.0000 1.0478 0.34 1.0028 1.0000
+              Pearlescent Ward attacker large critical  3438   150     459 1.0209 1.0202 1.0216 1.0040 1.0297 0.10 1.0248 1.0154
+              Pearlescent Ward attacker large   normal  2670   145     475 1.0230 1.0220 1.0238 1.0064 1.0323 0.11 1.0261 1.0186
+              Powerful Assault attacker large critical 10624   143     596 1.0373 1.0364 1.0381 1.0133 1.0488 0.11 1.0413 1.0314
+              Powerful Assault attacker large   normal  8684   144     680 1.0396 1.0385 1.0407 1.0179 1.0554 0.11 1.0437 1.0348
+            Resonating Glyphic attacker large critical  1625    36      95 1.0174 1.0141 1.0199 1.0000 1.0314 0.17 1.0125 1.0195
+            Resonating Glyphic attacker large   normal  1478    35     101 1.0185 1.0133 1.0222 1.0000 1.0326 0.19 1.0103 1.0207
+                 Seething Fury attacker large critical    54    18      18 1.0241 1.0082 1.0675 1.0002 1.0710 0.09 1.0426 1.0233
+             Shattering Banner attacker large critical   454     6      35 1.0421 1.0350 1.0452 1.0015 1.0527 0.09 1.0467 1.0374
+             Shattering Banner attacker large   normal   269     6      35 1.0412 1.0362 1.0465 1.0000 1.0540 0.14 1.0446 1.0365
+             Standard of Might attacker large critical  3641    97     382 1.0332 1.0314 1.0352 1.0017 1.0435 0.11 1.0396 1.0300
+             Standard of Might attacker large   normal  3045    95     381 1.0356 1.0342 1.0371 1.0075 1.0489 0.11 1.0427 1.0320
+Standard of Might (its caster) attacker large critical   841    82     107 1.1100 1.1065 1.1178 1.0857 1.1521 0.01 1.1269 1.1053
+Standard of Might (its caster) attacker large   normal   538    98     106 1.1245 1.1159 1.1358 1.0900 1.1911 0.01 1.1380 1.1159
+             Sul-Xan's Torment attacker large critical  4726   169     132 1.0023 1.0014 1.0031 0.9931 1.0131 0.16 1.0078 0.9923
+             Sul-Xan's Torment attacker large   normal  1480   158     121 1.0030 1.0016 1.0040 0.9952 1.0133 0.17 1.0082 0.9945
+                   Abyssal Ink   target large critical  5388   210     788 1.0113 1.0100 1.0129 1.0000 1.0478 0.22 1.0124 1.0000
+                   Abyssal Ink   target large   normal  4790   208     857 1.0000 1.0000 1.0017 1.0000 1.0259 0.40 1.0023 1.0000
+      Behemoth's Vulnerability   target large critical  1940    25     132 1.0019 1.0000 1.0035 0.9958 1.0397 0.20 1.0090 0.9991
+      Behemoth's Vulnerability   target large   normal  1364    25     130 1.0000 1.0000 1.0000 0.9992 1.0205 0.40 1.0005 1.0000
+                  Bloody Knife   target large critical   260     8      49 1.0000 1.0000 1.0000 0.9990 1.0080 0.44 1.0013 0.9999
+                  Bloody Knife   target large   normal   195     8      62 1.0000 1.0000 1.0000 1.0000 1.0021 0.57 1.0000 1.0000
+                       Burning   target large critical 18280   217    1012 1.0000 1.0000 1.0008 0.9979 1.0219 0.30 1.0056 0.9988
+                       Burning   target large   normal 14836   219    1126 1.0000 1.0000 1.0000 1.0000 1.0101 0.45 1.0000 1.0000
+                       Chilled   target large critical  1968    49     166 1.0000 1.0000 1.0000 0.9964 1.0117 0.32 1.0048 0.9981
+                       Chilled   target large   normal  1755    50     179 1.0000 1.0000 1.0000 0.9978 1.0105 0.38 1.0027 0.9991
+                Chilling Knife   target large critical  1253    18     117 1.0000 1.0000 1.0010 0.9989 1.0112 0.39 1.0025 0.9994
+                Chilling Knife   target large   normal  1121    18     140 1.0000 1.0000 1.0000 0.9991 1.0052 0.47 1.0006 1.0000
+                    Concussion   target large critical 16863   196     865 1.0000 1.0000 1.0000 0.9960 1.0073 0.40 1.0014 0.9991
+                    Concussion   target large   normal 12854   193     948 1.0000 1.0000 1.0000 0.9981 1.0042 0.47 1.0006 1.0000
+           Crimson Oath's Rive   target large critical  2187    32     215 1.0434 1.0292 1.0573 1.0011 1.0806 0.14 1.0538 1.0288
+           Crimson Oath's Rive   target large   normal  1804    32     236 1.0494 1.0291 1.0688 1.0019 1.0809 0.12 1.0625 1.0347
+                       Crusher   target large critical 17178   199     909 1.0355 1.0338 1.0386 1.0033 1.0498 0.10 1.0444 1.0264
+                       Crusher   target large   normal 12894   201    1043 1.0354 1.0338 1.0384 1.0018 1.0495 0.12 1.0434 1.0286
+                Crystal Weapon   target large critical  3162    35     240 1.0198 1.0077 1.0212 1.0000 1.0260 0.15 1.0226 1.0082
+                Crystal Weapon   target large   normal  2769    35     261 1.0196 1.0057 1.0212 1.0000 1.0244 0.18 1.0220 1.0113
+                      Diseased   target large critical 31855   217    1039 1.0000 1.0000 1.0000 0.9966 1.0090 0.37 1.0023 0.9990
+                      Diseased   target large   normal 25653   214    1168 1.0000 1.0000 1.0000 0.9986 1.0054 0.47 1.0003 1.0000
+              Engulfing Flames   target large critical   676    19      81 1.0053 1.0021 1.0078 1.0000 1.0452 0.27 1.0081 1.0000
+              Engulfing Flames   target large   normal   373    19      81 1.0000 1.0000 1.0011 1.0000 1.0206 0.42 1.0012 1.0000
+                Flame Weakness   target large critical   190     2      15 1.0236    NaN    NaN 1.0090 1.0279 0.13 1.0244 1.0221
+                Flame Weakness   target large   normal    94     2      18 1.0000    NaN    NaN 1.0000 1.0038 0.56 1.0000 1.0000
+                Frost Weakness   target large critical   177     2      16 1.0232    NaN    NaN 1.0030 1.0263 0.07 1.0253 1.0169
+                Frost Weakness   target large   normal   119     2      21 1.0000    NaN    NaN 1.0000 1.0026 0.55 1.0000 1.0000
+                    Heat Shock   target large critical  6529    66     271 1.0195 1.0184 1.0213 1.0063 1.0468 0.02 1.0197 1.0191
+                    Heat Shock   target large   normal  5574    66     310 1.0255 1.0226 1.0292 1.0089 1.0568 0.02 1.0245 1.0281
+                  Hemorrhaging   target large critical 27979   215    1029 1.0000 1.0000 1.0000 0.9971 1.0089 0.39 1.0018 0.9991
+                  Hemorrhaging   target large   normal 20515   216    1176 1.0000 1.0000 1.0000 0.9990 1.0051 0.48 1.0002 1.0000
+         Incapacitating Strike   target large critical  9361   153     638 1.0000 1.0000 1.0005 0.9989 1.0479 0.36 1.0023 1.0000
+         Incapacitating Strike   target large   normal  6226   152     684 1.0000 1.0000 1.0000 0.9989 1.0097 0.46 1.0006 1.0000
+                  Major Breach   target large critical  5067   205     695 1.1465 1.1447 1.1479 1.1224 1.1654 0.01 1.1504 1.1378
+                  Major Breach   target large   normal  4120   206     754 1.1476 1.1458 1.1492 1.1247 1.1669 0.01 1.1509 1.1413
+                 Major Brittle   target large critical  7594    80     374 1.0484 1.0377 1.0627 1.0023 1.0978 0.11 1.0580 1.0400
+                 Major Brittle   target large   normal  6897    80     420 1.0000 1.0000 1.0000 0.9974 1.0042 0.46 1.0005 1.0000
+           Major Vulnerability   target large critical 12184   193     825 1.0948 1.0939 1.0951 1.0870 1.1075 0.00 1.0966 1.0908
+           Major Vulnerability   target large   normal  9858   191     916 1.0952 1.0951 1.0952 1.0901 1.1033 0.00 1.0957 1.0933
+               Mark of Hircine   target large critical  3172   115     419 1.0000 1.0000 1.0000 0.9977 1.0180 0.35 1.0045 0.9991
+               Mark of Hircine   target large   normal  2711   113     418 1.0000 1.0000 1.0000 0.9989 1.0111 0.43 1.0013 1.0000
+                  Minor Breach   target large critical  2226   199     573 1.0739 1.0726 1.0756 1.0632 1.0891 0.02 1.0784 1.0667
+                  Minor Breach   target large   normal  2107   195     564 1.0730 1.0722 1.0747 1.0640 1.0865 0.02 1.0755 1.0693
+                 Minor Brittle   target large critical 23063   202     958 1.0467 1.0458 1.0474 1.0085 1.0547 0.09 1.0493 1.0416
+                 Minor Brittle   target large   normal 17307   199    1073 1.0000 1.0000 1.0000 0.9978 1.0031 0.48 1.0000 1.0000
+           Minor Vulnerability   target large critical  2735   174     506 1.0500 1.0499 1.0508 1.0442 1.0643 0.01 1.0541 1.0448
+           Minor Vulnerability   target large   normal  2205   171     516 1.0500 1.0500 1.0501 1.0456 1.0599 0.01 1.0506 1.0476
+                   Off Balance   target large critical 27406   215    1038 1.0420 1.0344 1.0474 1.0000 1.0695 0.17 1.0561 1.0294
+                   Off Balance   target large   normal 21743   216    1186 1.0070 1.0031 1.0108 1.0000 1.0610 0.29 1.0185 1.0000
+                   Overcharged   target large critical 32547   222    1081 1.0000 1.0000 1.0000 0.9984 1.0116 0.34 1.0038 0.9989
+                   Overcharged   target large   normal 26653   223    1244 1.0000 1.0000 1.0000 1.0000 1.0074 0.47 1.0007 1.0000
+                      Poisoned   target large critical 33907   217    1096 1.0000 1.0000 1.0000 0.9966 1.0083 0.37 1.0023 0.9989
+                      Poisoned   target large   normal 25935   217    1240 1.0000 1.0000 1.0000 0.9987 1.0052 0.47 1.0000 1.0000
+                Roar of Alkosh   target large critical  3215    59     186 1.0714 1.0612 1.0835 1.0203 1.1315 0.06 1.0852 1.0452
+                Roar of Alkosh   target large   normal  2565    59     210 1.0716 1.0614 1.0819 1.0185 1.1287 0.08 1.0880 1.0473
+                  Runic Sunder   target large critical  2560    68     315 1.0449 1.0406 1.0464 1.0036 1.0553 0.11 1.0482 1.0332
+                  Runic Sunder   target large   normal  1952    68     359 1.0467 1.0445 1.0476 1.0069 1.0551 0.11 1.0484 1.0425
+              Shattering Knife   target large critical  5358    73     246 1.0000 1.0000 1.0004 0.9933 1.0163 0.28 1.0047 0.9986
+              Shattering Knife   target large   normal  4594    75     267 1.0000 1.0000 1.0000 0.9968 1.0118 0.38 1.0010 1.0000
+                Shock Weakness   target large critical   129     2      16 1.0224    NaN    NaN 1.0009 1.0252 0.16 1.0231 1.0163
+                Shock Weakness   target large   normal    73     2      20 1.0000    NaN    NaN 1.0000 1.0008 0.64 1.0000 0.9997
+                       Stagger   target large critical   989    74     136 1.0162 1.0107 1.0211 1.0040 1.0477 0.10 1.0186 1.0135
+                       Stagger   target large   normal   628    72     152 1.0185 1.0116 1.0244 1.0033 1.0591 0.10 1.0210 1.0134
+                      Sundered   target large critical 16085   214     993 1.0000 1.0000 1.0000 0.9983 1.0124 0.35 1.0036 1.0000
+                      Sundered   target large   normal 13415   211    1126 1.0000 1.0000 1.0000 1.0000 1.0100 0.46 1.0005 1.0000
+                 Touch of Z'en   target large critical   852    46     127 1.0324 1.0282 1.0417 1.0166 1.0559 0.04 1.0388 1.0080
+                 Touch of Z'en   target large   normal   755    51     140 1.0333 1.0281 1.0417 1.0174 1.0537 0.05 1.0385 1.0092
+               Traumatic Burns   target large critical 12218   165     766 1.0013 1.0008 1.0023 0.9990 1.0360 0.29 1.0073 1.0000
+               Traumatic Burns   target large   normal 11375   163     881 1.0000 1.0000 1.0000 1.0000 1.0243 0.39 1.0021 1.0000
+                   Tremorscale   target large critical  2567    50     318 1.0377 1.0306 1.0420 1.0008 1.0598 0.13 1.0439 1.0271
+                   Tremorscale   target large   normal  2142    50     359 1.0402 1.0338 1.0449 1.0000 1.0607 0.14 1.0453 1.0337
+                Venomous Knife   target large critical   129     6      29 1.0000 1.0000 1.0002 0.9965 1.0059 0.42 1.0010 0.9991
+                Venomous Knife   target large   normal    86     5      35 1.0000 1.0000 1.0000 0.9980 1.0014 0.50 1.0000 1.0000
+      Way of Martial Knowledge   target large critical   817     5      29 1.0667 1.0639 1.0718 1.0556 1.0855 0.01 1.0694 1.0640
+      Way of Martial Knowledge   target large   normal   373     5      33 1.0693 1.0668 1.0755 1.0619 1.0795 0.01 1.0698 1.0673
+                 Aura of Pride attacker small critical    83     7       9 1.0258 1.0067 1.0273 1.0000 1.0436 0.14 1.0335 1.0214
+                 Aura of Pride attacker small   normal    91     8      10 1.0346 1.0221 1.0399 1.0051 1.0475 0.11 1.0394 1.0218
+              Bright Harbinger attacker small critical    54     5       6 1.0485 1.0427 1.0537 1.0341 1.0587 0.07 1.0495 1.0151
+              Bright Harbinger attacker small   normal    48     4       7 1.0651    NaN    NaN 1.0402 1.0688 0.04 1.0653 1.0396
+            Calculated Defense attacker small   normal    46     4       9 1.0306    NaN    NaN 1.0191 1.0370 0.04 1.0316 1.0302
+                       Empower attacker small critical   497    70      18 1.0000 1.0000 1.0000 0.9890 1.0238 0.22 1.0042 1.0000
+                       Empower attacker small   normal   500    67      27 1.0000 1.0000 1.0000 0.9994 1.0042 0.49 1.0000 1.0000
+                  Exploitation attacker small   normal    41     4       8 1.0703    NaN    NaN 1.0479 1.0860 0.00 1.0713 1.0478
+                 Fated Fortune attacker small critical  1249   102      22 1.0756 1.0669 1.0981 1.0582 1.2239 0.01 1.0999 1.0581
+                 Fated Fortune attacker small   normal   812   104      26 1.0481 1.0131 1.1310 1.0000 1.2348 0.19 1.0829 1.0000
+                 Lucent Echoes attacker small critical   277    37      25 1.0548 1.0506 1.0600 1.0416 1.0648 0.04 1.0605 1.0492
+                 Lucent Echoes attacker small   normal   208    34      25 1.0000 1.0000 1.0000 0.9981 1.0082 0.40 1.0029 1.0000
+                Magical Banner attacker small critical   459     4       7 1.0328    NaN    NaN 1.0000 1.0455 0.16 1.0383 1.0258
+                Magical Banner attacker small   normal   308     4      11 1.0426    NaN    NaN 1.0000 1.0576 0.13 1.0461 1.0365
+                 Major Berserk attacker small critical   143    20      23 1.0720 1.0674 1.0858 1.0478 1.0895 0.01 1.0738 1.0676
+                 Major Berserk attacker small   normal   190    24      28 1.0787 1.0705 1.0813 1.0598 1.0905 0.00 1.0837 1.0748
+               Major Brutality attacker small   normal    63    12       9 1.1016 1.0337 1.1206 1.0333 1.1609 0.10 1.1124 1.0836
+                 Major Courage attacker small critical   915    63      42 1.0578 1.0555 1.0609 1.0268 1.0789 0.10 1.0663 1.0468
+                 Major Courage attacker small   normal  1144    65      58 1.0791 1.0747 1.0833 1.0422 1.1022 0.08 1.0870 1.0669
+                   Major Force attacker small critical   248    43      30 1.0780 1.0635 1.0902 1.0309 1.1017 0.05 1.0946 1.0766
+                   Major Force attacker small   normal   293    43      45 1.0000 0.9988 1.0000 0.9913 1.0000 0.43 1.0007 1.0000
+                Major Savagery attacker small critical    69    18       6 1.0077 0.9981 1.0235 0.9860 1.0335 0.13 1.0149 0.9983
+                Major Savagery attacker small   normal   114    20       8 1.0126 1.0017 1.0247 0.9987 1.0384 0.16 1.0199 1.0013
+                  Major Slayer attacker small critical    62    15      13 1.0722 1.0670 1.0900 1.0634 1.0919 0.00 1.0900 1.0669
+                  Major Slayer attacker small   normal    68    14      18 1.0874 1.0774 1.0899 1.0705 1.0951 0.00 1.0899 1.0723
+              Merciless Charge attacker small critical   206    50      11 1.0560 1.0472 1.0627 1.0000 1.0739 0.14 1.0631 1.0536
+              Merciless Charge attacker small   normal   151    41      11 1.0626 1.0450 1.0677 1.0000 1.0826 0.17 1.0664 1.0612
+                 Minor Berserk attacker small critical  1040   111      52 1.0421 1.0386 1.0460 1.0295 1.0535 0.01 1.0473 1.0319
+                 Minor Berserk attacker small   normal  1581   117      69 1.0449 1.0424 1.0468 1.0320 1.0505 0.01 1.0473 1.0366
+               Minor Brutality attacker small critical   434    41      33 1.0116 1.0005 1.0290 1.0000 1.0526 0.23 1.0216 1.0000
+               Minor Brutality attacker small   normal   506    40      49 1.0317 1.0000 1.0494 1.0000 1.0578 0.26 1.0469 1.0000
+                 Minor Courage attacker small critical   565    36      21 1.0300 1.0265 1.0332 1.0133 1.0520 0.06 1.0395 1.0183
+                 Minor Courage attacker small   normal  1039    47      33 1.0469 1.0424 1.0483 1.0287 1.0529 0.05 1.0477 1.0460
+                   Minor Force attacker small critical   246    47      19 1.0223 1.0019 1.0524 1.0000 1.0601 0.19 1.0479 1.0000
+                   Minor Force attacker small   normal   336    55      27 1.0000 1.0000 1.0148 1.0000 1.0352 0.39 1.0121 1.0000
+                Minor Prophecy attacker small critical    76     8       8 1.0039 1.0000 1.0091 1.0000 1.0130 0.29 1.0068 1.0000
+                Minor Prophecy attacker small   normal   136     8      10 1.0000 1.0000 1.0016 1.0000 1.0029 0.68 1.0000 1.0000
+                Minor Savagery attacker small critical   207    60      37 1.0062 1.0009 1.0145 1.0000 1.0446 0.28 1.0114 1.0000
+                Minor Savagery attacker small   normal   627    91      65 1.0000 1.0000 1.0000 1.0000 1.0101 0.59 1.0000 1.0000
+                 Minor Sorcery attacker small critical   652    52      30 1.0232 1.0006 1.0354 1.0000 1.0501 0.19 1.0385 1.0163
+                 Minor Sorcery attacker small   normal   781    57      44 1.0394 1.0010 1.0504 1.0000 1.0611 0.25 1.0503 1.0120
+              Powerful Assault attacker small critical   536    29      35 1.0419 1.0383 1.0445 1.0193 1.0563 0.11 1.0472 1.0272
+              Powerful Assault attacker small   normal   755    32      50 1.0548 1.0518 1.0574 1.0385 1.0657 0.06 1.0562 1.0518
+             Standard of Might attacker small critical    64     8       6 1.0333 1.0043 1.0379 0.9954 1.0402 0.06 1.0393 1.0248
+             Standard of Might attacker small   normal    58     7       7 1.0491 1.0344 1.0570 1.0219 1.0578 0.00 1.0570 1.0307
+Standard of Might (its caster) attacker small   normal    46     9       8 1.2638 1.1231 1.2811 1.1491 1.3101 0.00 1.2919 1.2252
+             Sul-Xan's Torment attacker small critical  1554    74       7 1.0072 1.0056 1.0091 0.9935 1.0237 0.12 1.0130 0.9867
+             Sul-Xan's Torment attacker small   normal   389    63       6 1.0043 1.0013 1.0083 0.9938 1.0244 0.15 1.0139 0.9919
+                   Abyssal Ink   target small critical  1483   105      62 1.0416 1.0358 1.0476 1.0081 1.0729 0.13 1.0440 1.0000
+                   Abyssal Ink   target small   normal  1885   104      94 1.0000 1.0000 1.0000 1.0000 1.0399 0.47 1.0000 1.0000
+                       Burning   target small critical  4430   132      98 1.0043 1.0007 1.0079 0.9989 1.0524 0.24 1.0148 0.9980
+                       Burning   target small   normal  4751   135     132 1.0000 1.0000 1.0000 1.0000 1.0257 0.43 1.0028 1.0000
+                       Chilled   target small critical   115    18      22 1.0000 1.0000 1.0161 0.9944 1.0448 0.19 1.0185 0.9959
+                       Chilled   target small   normal   156    20      33 1.0007 1.0000 1.0147 1.0000 1.0639 0.32 1.0136 1.0000
+                    Concussion   target small critical   635    46      32 1.0007 1.0000 1.0029 0.9944 1.0132 0.22 1.0063 0.9956
+                    Concussion   target small   normal   478    48      48 1.0000 1.0000 1.0001 0.9989 1.0095 0.39 1.0028 1.0000
+           Crimson Oath's Rive   target small critical   161     5      12 1.0771 1.0412 1.0844 1.0217 1.0959 0.10 1.0801 1.0753
+           Crimson Oath's Rive   target small   normal   242     5      16 1.0818 1.0779 1.0874 1.0430 1.0956 0.07 1.0826 1.0755
+                       Crusher   target small critical  1510    82      60 1.0470 1.0453 1.0489 1.0260 1.0618 0.03 1.0535 1.0357
+                       Crusher   target small   normal  1543    84      81 1.0481 1.0471 1.0490 1.0357 1.0558 0.04 1.0498 1.0455
+                      Diseased   target small critical  2388   119      74 1.0013 1.0000 1.0036 0.9952 1.0273 0.22 1.0128 0.9949
+                      Diseased   target small   normal  2379   114     105 1.0000 1.0000 1.0000 0.9994 1.0118 0.40 1.0023 1.0000
+                    Heat Shock   target small critical    49     6       7 1.0290 1.0273 1.0529 1.0206 1.0672 0.00 1.0331 1.0071
+                    Heat Shock   target small   normal    76     6      12 1.0640 1.0589 1.0704 1.0229 1.0846 0.00 1.0625 1.0655
+                  Hemorrhaging   target small critical  2056   111      85 1.0000 1.0000 1.0011 0.9957 1.0231 0.27 1.0085 0.9968
+                  Hemorrhaging   target small   normal  2204   113     108 1.0000 1.0000 1.0000 1.0000 1.0159 0.42 1.0035 1.0000
+         Incapacitating Strike   target small critical   226    39      21 1.0338 1.0120 1.0865 1.0000 1.1906 0.15 1.0535 1.0037
+         Incapacitating Strike   target small   normal   148    38      26 1.0000 1.0000 1.0019 1.0000 1.0369 0.41 1.0055 0.9995
+                  Major Breach   target small critical  1071    90      50 1.1569 1.1541 1.1604 1.1405 1.1787 0.01 1.1624 1.1396
+                  Major Breach   target small   normal  1399    96      87 1.1599 1.1570 1.1611 1.1443 1.1772 0.01 1.1607 1.1524
+                 Major Brittle   target small critical   386     7      16 1.0839 1.0689 1.1091 1.0119 1.1139 0.08 1.1047 1.0782
+                 Major Brittle   target small   normal   514     7      18 1.0000 1.0000 1.0000 0.9964 1.0000 0.53 1.0000 1.0000
+           Major Vulnerability   target small critical   850    74      44 1.0986 1.0955 1.1000 1.0906 1.1153 0.00 1.1022 1.0901
+           Major Vulnerability   target small   normal   881    70      62 1.1000 1.0996 1.1001 1.0948 1.1068 0.00 1.1001 1.0951
+                  Minor Breach   target small critical   753   103      56 1.0759 1.0727 1.0792 1.0601 1.0973 0.02 1.0795 1.0601
+                  Minor Breach   target small   normal  1144   108      80 1.0750 1.0737 1.0765 1.0624 1.0891 0.03 1.0771 1.0677
+                 Minor Brittle   target small critical  1326   102      56 1.0493 1.0479 1.0512 1.0275 1.0650 0.03 1.0558 1.0421
+                 Minor Brittle   target small   normal  1592   108      91 1.0000 1.0000 1.0000 0.9990 1.0063 0.49 1.0000 1.0000
+           Minor Vulnerability   target small critical   197    29      20 1.0533 1.0503 1.0577 1.0422 1.0751 0.03 1.0612 1.0400
+           Minor Vulnerability   target small   normal   188    33      36 1.0503 1.0500 1.0510 1.0477 1.0656 0.01 1.0547 1.0471
+                   Off Balance   target small critical   974    80      61 1.0063 1.0000 1.0191 0.9980 1.0666 0.22 1.0206 1.0000
+                   Off Balance   target small   normal   962    76      84 1.0000 1.0000 1.0000 1.0000 1.0364 0.41 1.0010 1.0000
+                   Overcharged   target small critical  5854   131     107 1.0021 1.0008 1.0045 0.9991 1.0209 0.27 1.0097 0.9974
+                   Overcharged   target small   normal  6033   134     140 1.0000 1.0000 1.0000 1.0000 1.0110 0.47 1.0004 1.0000
+                      Poisoned   target small critical  4340   132      98 1.0000 1.0000 1.0000 0.9945 1.0158 0.26 1.0087 0.9967
+                      Poisoned   target small   normal  4385   134     141 1.0000 1.0000 1.0000 0.9990 1.0103 0.42 1.0018 1.0000
+                  Runic Sunder   target small critical   164    22      18 1.0501 1.0458 1.0551 1.0215 1.0668 0.05 1.0550 1.0431
+                  Runic Sunder   target small   normal   207    26      25 1.0500 1.0478 1.0538 1.0261 1.0594 0.06 1.0521 1.0416
+              Shattering Knife   target small critical    59     2       6 1.0029    NaN    NaN 0.9999 1.0142 0.22 1.0053 0.9983
+              Shattering Knife   target small   normal    91     2       6 1.0000    NaN    NaN 1.0000 1.0094 0.37 1.0008 0.9992
+                       Stagger   target small critical    41    12       8 1.0157 0.9991 1.0272 0.9981 1.0600 0.15 1.0298 0.9981
+                      Sundered   target small critical  2814   116      88 1.0019 1.0009 1.0030 0.9982 1.0167 0.26 1.0097 1.0000
+                      Sundered   target small   normal  3021   117     125 1.0000 1.0000 1.0000 1.0000 1.0157 0.39 1.0033 1.0000
+                 Touch of Z'en   target small critical    70     7       9 1.0173 1.0100 1.0185 1.0073 1.0233 0.14 1.0182 1.0051
+                 Touch of Z'en   target small   normal    81     7       9 1.0098 1.0078 1.0104 1.0000 1.0182 0.28 1.0099 1.0040
+               Traumatic Burns   target small critical   951    32      34 1.0116 1.0026 1.0303 1.0000 1.0529 0.22 1.0335 1.0000
+               Traumatic Burns   target small   normal  1095    32      51 1.0000 1.0000 1.0000 1.0000 1.0440 0.41 1.0056 1.0000
+                   Tremorscale   target small critical    69    12      10 1.0513 1.0452 1.0620 1.0289 1.0659 0.06 1.0555 1.0150
+                   Tremorscale   target small   normal    99    13      14 1.0469 1.0416 1.0503 1.0376 1.0604 0.04 1.0484 1.0234
+                       Empower attacker  solo   normal   174     9       2 1.0039 1.0000 1.0310 0.9937 1.0340 0.18 1.0253 0.9928
+                 Fated Fortune attacker  solo critical   117    11       2 1.0777 1.0637 1.2481 1.0618 1.2234 0.00 1.0871 1.0527
+                 Fated Fortune attacker  solo   normal   115    11       3 1.1155 1.0000 1.2437 1.0000 1.2629 0.11 1.2446 0.9998
+               Major Brutality attacker  solo critical    54     7       1 1.0413 1.0096 1.0980 1.0000 1.1211 0.28 1.1344 1.0096
+               Major Brutality attacker  solo   normal   129     9       2 1.0948 1.0788 1.1043 1.0000 1.1352 0.22 1.1279 1.0753
+                Major Savagery attacker  solo critical    45    13       1 1.0256 1.0000 1.0669 0.9960 1.0912 0.02 1.0388 1.0103
+                Major Savagery attacker  solo   normal   142    15       1 1.0037 1.0000 1.0288 0.9935 1.0407 0.19 1.0122 1.0000
+              Merciless Charge attacker  solo   normal    62     7       1 1.0398 1.0335 1.0771 1.0024 1.0771 0.18 1.0461 1.0000
+                 Minor Berserk attacker  solo critical   250    21       1 1.0445 1.0400 1.0499 1.0279 1.0697 0.01 1.0527 1.0200
+                 Minor Berserk attacker  solo   normal   174    17       2 1.0372 1.0335 1.0402 1.0208 1.0708 0.02 1.0584 1.0268
+                   Minor Force attacker  solo critical    62    15       1 1.0557 1.0498 1.0622 1.0404 1.0762 0.02 1.0587 1.0505
+                   Minor Force attacker  solo   normal   144    16       1 1.0000 1.0000 1.0023 0.9982 1.0178 0.35 1.0064 1.0000
+             Sul-Xan's Torment attacker  solo critical   545    16       1 1.0115 1.0099 1.0144 0.9912 1.0406 0.04 1.0210 0.9798
+             Sul-Xan's Torment attacker  solo   normal   183    13       1 1.0104 1.0054 1.0192 0.9954 1.0368 0.09 1.0216 0.9872
+                   Abyssal Ink   target  solo critical    96    10       2 1.0817 1.0736 1.0868 1.0629 1.1077 0.00 1.0817    NaN
+                   Abyssal Ink   target  solo   normal    54    11      13 1.0602 1.0491 1.0707 1.0383 1.1145 0.09 1.0602    NaN
+                       Burning   target  solo critical   454    29      10 1.0035 1.0000 1.0233 1.0000 1.0613 0.26 1.0171 0.9980
+                       Burning   target  solo   normal   673    32      20 1.0102 1.0010 1.0163 1.0000 1.0415 0.27 1.0164 0.9970
+                       Chilled   target  solo critical   100    10       5 1.0005 1.0000 1.0199 0.9971 1.0140 0.23 1.0068 0.9957
+                       Chilled   target  solo   normal    73    11       7 1.0010 1.0000 1.0703 0.9992 1.0701 0.26 1.0337 0.9966
+                    Concussion   target  solo critical   101    10       3 1.0000 1.0000 1.0005 0.9972 1.0041 0.32 1.0029 0.9974
+                    Concussion   target  solo   normal   154     9       3 1.0000 1.0000 1.0018 1.0000 1.0459 0.42 1.0039 1.0000
+                      Diseased   target  solo critical   230    18       6 1.0046 1.0000 1.0321 1.0000 1.0418 0.20 1.0128 1.0000
+                      Diseased   target  solo   normal   734    23      10 1.0074 1.0027 1.0329 0.9994 1.0348 0.17 1.0127 0.9973
+                  Hemorrhaging   target  solo critical   318    24       3 1.0000 1.0000 1.0076 0.9991 1.0264 0.35 1.0038 1.0000
+                  Hemorrhaging   target  solo   normal   565    25       9 1.0000 1.0000 1.0038 1.0000 1.0267 0.40 1.0055 1.0000
+                  Major Breach   target  solo   normal    50     6      19 1.1126 1.0907 1.2107 1.0393 1.2861 0.06 1.1126    NaN
+                  Minor Breach   target  solo critical   140    13       3 1.0784 1.0715 1.0949 1.0579 1.1130 0.04 1.0889 1.0646
+                  Minor Breach   target  solo   normal   217    16       4 1.0792 1.0693 1.0886 1.0485 1.1039 0.07 1.0888 1.0641
+                 Minor Brittle   target  solo   normal   131     5       2 1.0289 1.0266 1.0480 1.0109 1.0494 0.11 1.0297 1.0000
+                   Off Balance   target  solo critical   205    15       6 1.0592 1.0388 1.0616 1.0414 1.0650 0.03 1.0632 1.0572
+                   Off Balance   target  solo   normal   125    16       9 1.0568 1.0267 1.0613 1.0226 1.0652 0.13 1.0584 1.0537
+                   Overcharged   target  solo critical   412    26      14 1.0077 1.0022 1.0212 0.9978 1.0515 0.16 1.0303 0.9962
+                   Overcharged   target  solo   normal   287    29      23 1.0118 1.0036 1.0349 1.0000 1.0697 0.21 1.0353 0.9982
+                      Poisoned   target  solo critical   485    27       6 1.0009 1.0000 1.0070 0.9970 1.0290 0.24 1.0074 0.9968
+                      Poisoned   target  solo   normal   526    29      10 1.0033 1.0000 1.0079 1.0000 1.0361 0.24 1.0111 0.9972
+                      Sundered   target  solo critical   511    12       1 1.0081 1.0027 1.0391 1.0000 1.0172 0.27 1.0141 1.0000
+                      Sundered   target  solo   normal   204    12       5 1.0121 1.0055 1.0260 1.0000 1.0189 0.20 1.0153 1.0049

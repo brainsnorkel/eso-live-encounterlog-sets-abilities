@@ -1,0 +1,134 @@
+
+== 12 vet trial, boss hits: realized, constant factor per effect; logger share of damage 14.2%, top 10 28.2% ==
+             effect  uplift.csv   all  no logger  no top10  v11.2  v11.3  v12.0  v12.1  crit: observed factor
+       Major Breach       10.64 10.74      10.74     10.68  10.83  10.30  10.97  10.93                    NaN
+       Minor Breach        5.36  5.37       5.37      5.36   5.36   5.29   5.41   5.44                    NaN
+Major Vulnerability        4.21  4.21       4.23      3.80   3.86   3.19   4.15   5.86                    NaN
+Minor Vulnerability        4.19  4.19       4.19      4.14   3.70   3.91   4.45   4.52                    NaN
+      Major Courage        3.96  3.98       4.00      3.95   4.11   3.92   3.89   4.09                    NaN
+       Major Slayer        2.68  2.68       2.70      2.34   2.69   2.13   2.52   3.62                    NaN
+      Minor Berserk        2.54  2.55       2.52      2.51   2.66   2.39   2.68   2.50                    NaN
+        Major Force        2.12  2.15       2.18      2.06   1.73   1.39   2.77   2.57                   2.15
+      Lucent Echoes        1.88  1.90       1.91      1.85   1.77   1.85   1.97   1.94                   1.98
+      Major Berserk        1.79  1.79       1.78      1.44   0.47   0.61   2.51   3.29                    NaN
+      Minor Courage        1.77  1.78       1.81      1.80   1.57   1.28   2.33   1.84                    NaN
+            Crusher        1.76  1.77       1.78      1.73   1.93   1.75   1.61   1.91                    NaN
+   Pearlescent Ward        1.38  1.39       1.39      1.34   1.11   1.29   1.41   1.68                    NaN
+      Minor Brittle        1.34  1.35       1.36      1.29   1.26   1.07   1.44   1.64                   1.22
+   Powerful Assault        1.30  1.30       1.31      1.11   1.24   0.83   1.36   1.88                    NaN
+ranks:
+                     uplift.csv  all  no logger  no top10  v11.2  v11.3  v12.0  v12.1
+effect                                                                               
+Major Breach                  1    1          1         1      1      1      1      1
+Minor Breach                  2    2          2         2      2      2      2      3
+Major Vulnerability           3    3          3         5      4      5      4      2
+Minor Vulnerability           4    4          4         3      5      4      3      4
+Major Courage                 5    5          5         4      3      3      5      5
+Major Slayer                  6    6          6         7      6      7      8      6
+Minor Berserk                 7    7          7         6      7      6      7      9
+Major Force                   8    8          8         8     10     10      6      8
+Lucent Echoes                 9    9          9         9      9      8     11     10
+Major Berserk                10   10         11        12     15     15      9      7
+Minor Courage                11   11         10        10     11     12     10     13
+Crusher                      12   12         12        11      8      9     12     11
+Pearlescent Ward             13   13         13        13     14     11     14     14
+Minor Brittle                14   14         14        14     12     13     13     15
+Powerful Assault             15   15         15        15     13     14     15     12
+  bootstrap over logs (189 clusters): 95% intervals
+    Major Breach         10.53 - 10.91
+    Minor Breach          5.33 -  5.41
+    Major Courage         3.80 -  4.15
+    Major Vulnerability   3.80 -  4.61
+    Minor Vulnerability   4.04 -  4.31
+    Major Force           1.96 -  2.34
+    Major Slayer          2.38 -  2.96
+    Minor Berserk         2.47 -  2.62
+    P(Major Courage > Minor Breach) = 0.00
+    P(Major Courage > Major Vulnerability) = 0.15
+    P(Major Courage > Minor Vulnerability) = 0.02
+    P(Major Courage > Major Force) = 1.00
+    P(Major Courage > Major Slayer) = 1.00
+    P(Major Courage > Minor Berserk) = 1.00
+  bootstrap over people (1196 clusters): 95% intervals
+    Major Breach         10.67 - 10.81
+    Minor Breach          5.36 -  5.39
+    Major Courage         3.91 -  4.06
+    Major Vulnerability   3.93 -  4.50
+    Minor Vulnerability   4.13 -  4.25
+    Major Force           2.04 -  2.27
+    Major Slayer          2.48 -  2.91
+    Minor Berserk         2.47 -  2.61
+    P(Major Courage > Minor Breach) = 0.00
+    P(Major Courage > Major Vulnerability) = 0.05
+    P(Major Courage > Minor Vulnerability) = 0.00
+    P(Major Courage > Major Force) = 1.00
+    P(Major Courage > Major Slayer) = 1.00
+    P(Major Courage > Minor Berserk) = 1.00
+  attacker class when Fated Fortune stands (share of hits): {117: 0.592, 1: 0.161, 0: 0.085}  all hits: {117: 0.268, 1: 0.205, 3: 0.127, 4: 0.117, 0: 0.076, 2: 0.071}
+
+== 2-4 vet, boss hits: realized, constant factor per effect; logger share of damage 30.1%, top 10 80.5% ==
+             effect  uplift.csv   all  no logger  no top10  v12.0  crit: observed factor
+       Major Breach       12.56 12.56      12.61     12.03  12.66                    NaN
+       Minor Breach        6.13  6.13       6.06      6.07   6.17                    NaN
+      Major Courage        3.05  3.07       3.07      3.17   2.94                    NaN
+Major Vulnerability        2.49  2.49       2.57      2.09   2.48                    NaN
+Minor Vulnerability        2.40  2.40       2.49      2.67   2.26                    NaN
+            Crusher        2.26  2.26       2.35      2.04   2.21                    NaN
+      Minor Berserk        2.14  2.15       2.20      1.41   2.09                    NaN
+      Lucent Echoes        2.01  2.02       2.29      1.42   2.03                   2.11
+      Minor Brittle        0.99  1.00       1.00      1.01   0.85                   0.99
+   Powerful Assault        0.93  0.94       0.86      1.19   1.05                    NaN
+      Minor Courage        0.78  0.78       0.88      1.26   0.76                    NaN
+        Major Force        0.45  0.45       0.39      0.45   0.38                   0.61
+      Major Berserk        0.45  0.45       0.50      0.59   0.41                    NaN
+       Major Slayer        0.42  0.42       0.36      0.53   0.45                    NaN
+   Pearlescent Ward        0.31  0.31       0.34      0.30   0.35                    NaN
+ranks:
+                     uplift.csv  all  no logger  no top10  v12.0
+effect                                                          
+Major Breach                  1    1          1         1      1
+Minor Breach                  2    2          2         2      2
+Major Courage                 3    3          3         3      3
+Major Vulnerability           4    4          4         5      4
+Minor Vulnerability           5    5          5         4      5
+Crusher                       6    6          6         6      6
+Minor Berserk                 7    7          8         8      7
+Lucent Echoes                 8    8          7         7      8
+Minor Brittle                 9    9          9        11     10
+Powerful Assault             10   10         11        10      9
+Minor Courage                11   11         10         9     11
+Major Force                  12   12         13        14     14
+Major Berserk                13   13         12        12     13
+Major Slayer                 14   14         14        13     12
+Pearlescent Ward             15   15         15        15     15
+  bootstrap over logs (86 clusters): 95% intervals
+    Major Breach         12.12 - 12.96
+    Minor Breach          5.99 -  6.25
+    Major Courage         2.17 -  3.89
+    Major Vulnerability   1.98 -  2.97
+    Minor Vulnerability   2.02 -  2.84
+    Major Force           0.31 -  0.61
+    Major Slayer          0.18 -  0.70
+    Minor Berserk         1.93 -  2.37
+    P(Major Courage > Minor Breach) = 0.00
+    P(Major Courage > Major Vulnerability) = 0.91
+    P(Major Courage > Minor Vulnerability) = 0.89
+    P(Major Courage > Major Force) = 1.00
+    P(Major Courage > Major Slayer) = 1.00
+    P(Major Courage > Minor Berserk) = 0.99
+  bootstrap over people (101 clusters): 95% intervals
+    Major Breach         12.20 - 12.88
+    Minor Breach          6.00 -  6.22
+    Major Courage         2.61 -  3.50
+    Major Vulnerability   2.15 -  2.80
+    Minor Vulnerability   2.21 -  2.67
+    Major Force           0.30 -  0.54
+    Major Slayer          0.24 -  0.63
+    Minor Berserk         1.71 -  2.45
+    P(Major Courage > Minor Breach) = 0.00
+    P(Major Courage > Major Vulnerability) = 1.00
+    P(Major Courage > Minor Vulnerability) = 0.99
+    P(Major Courage > Major Force) = 1.00
+    P(Major Courage > Major Slayer) = 1.00
+    P(Major Courage > Minor Berserk) = 0.99
+  attacker class when Fated Fortune stands (share of hits): {117: 0.865, 3: 0.059, 0: 0.032}  all hits: {117: 0.467, 1: 0.154, 3: 0.109, 5: 0.092, 6: 0.061, 4: 0.06}

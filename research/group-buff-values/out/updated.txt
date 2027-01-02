@@ -1,0 +1,38 @@
+stretches by effect: what began them > what ended them: number, median seconds
+  Major Brutality: listed > LISTED 11845, 39; listed > DIED 5112, 53; death > FADED 4978, 0; death > LISTED 3356, 56; bare after death > LISTED 2078, 51; death > DIED 1308, 61; death > UPDATED 1283, 32; bare after death > DIED 429, 47
+  Major Sorcery: death > FADED 3792, 0; death > UPDATED 862, 27; death > DIED 369, 76; listed > LISTED 317, 55; death > LISTED 280, 59; listed > DIED 221, 47; listed > FADED 29, 47; listed > GAINED 11, 22
+  Minor Slayer: listed > LISTED 12780, 42; listed > DIED 7107, 55; death > LISTED 5437, 52; death > DIED 2843, 82; bare after death > LISTED 2483, 54; death > FADED 1611, 87; listed > FADED 1254, 50; bare after death > DIED 552, 50
+  Powerful Assault: death > FADED 1234, 0; listed > LISTED 559, 50; listed > DIED 323, 51; death > LISTED 255, 49; bare after death > LISTED 143, 61; listed > FADED 78, 10; death > DIED 58, 40; bare after death > DIED 31, 36
+  Minor Courage: death > FADED 2664, 0; listed > LISTED 1879, 45; listed > DIED 962, 59; death > LISTED 648, 58; bare after death > LISTED 361, 57; death > DIED 313, 69; death > UPDATED 228, 71; bare after death > DIED 118, 53
+  Lucent Echoes: death > FADED 10621, 0; listed > LISTED 3563, 43; listed > DIED 1217, 58; death > LISTED 929, 47; bare after death > LISTED 424, 56; listed > FADED 283, 33; death > DIED 189, 49; listed > GAINED 90, 172
+  Minor Force: death > FADED 1878, 0; death > UPDATED 407, 44; death > DIED 106, 75; listed > LISTED 10, 34; death > LISTED 8, 41; listed > DIED 4, 77; listed > FADED 4, 2
+  Major Berserk: death > FADED 997, 0; listed > LISTED 307, 51; death > LISTED 229, 58; listed > DIED 170, 56; death > UPDATED 130, 73; death > DIED 111, 71; listed > FADED 30, 49; listed > GAINED 15, 23
+  Minor Berserk: death > FADED 5250, 0; death > UPDATED 648, 61; listed > LISTED 591, 48; death > LISTED 330, 54; listed > DIED 322, 52; death > DIED 227, 60; bare after death > LISTED 65, 58; listed > FADED 63, 22
+  Major Savagery: death > FADED 4491, 26; listed > LISTED 2104, 45; death > LISTED 1529, 45; listed > DIED 1169, 51; death > DIED 776, 59; listed > FADED 725, 7; bare after death > LISTED 345, 50; listed > GAINED 280, 3
+
+death > UPDATED: 95 pairs
+   first hit 10-20 s after the death: n=  1 logs= 1  median  1.00; as if gone (<0.5) 0% {('Major Brutality', 61665): 1}
+   first hit 20-40 s after the death: n=  9 logs= 6  median  0.63; as if gone (<0.5) 44% {('Minor Force', 61746): 5, ('Minor Berserk', 61744): 2, ('Minor Courage', 147417): 1, ('Major Berserk', 61745): 1}
+   first hit 40-80 s after the death: n= 53 logs=12  median  0.82; as if gone (<0.5) 36% {('Minor Berserk', 61744): 30, ('Major Berserk', 61745): 15, ('Minor Force', 61746): 5, ('Major Brutality', 61665): 2}
+   first hit 80-1000000000 s after the death: n= 32 logs=15  median  0.87; as if gone (<0.5) 28% {('Minor Force', 61746): 14, ('Minor Berserk', 61744): 11, ('Major Berserk', 61745): 5, ('Minor Courage', 147417): 1}
+
+death > UPDATED, another copy came first: 70 pairs
+   first hit 20-40 s after the death: n=  8 logs= 3  median  0.84; as if gone (<0.5) 25% {('Minor Courage', 147417): 7, ('Minor Berserk', 61744): 1}
+   first hit 40-80 s after the death: n= 36 logs= 8  median  0.62; as if gone (<0.5) 42% {('Minor Berserk', 61744): 24, ('Major Berserk', 61745): 10, ('Minor Courage', 147417): 2}
+   first hit 80-1000000000 s after the death: n= 26 logs=12  median  0.23; as if gone (<0.5) 54% {('Minor Berserk', 61744): 14, ('Minor Courage', 147417): 12}
+
+death > DIED, another copy came first: 43 pairs
+   first hit 20-40 s after the death: n= 15 logs= 3  median  0.87; as if gone (<0.5) 40% {('Minor Berserk', 267570): 11, ('Minor Berserk', 61744): 3, ('Major Berserk', 267420): 1}
+   first hit 40-80 s after the death: n= 16 logs=10  median  0.99; as if gone (<0.5) 19% {('Minor Force', 61746): 4, ('Minor Berserk', 267570): 3, ('Minor Courage', 172721): 2, ('Major Berserk', 267420): 2}
+   first hit 80-1000000000 s after the death: n= 12 logs= 5  median  0.78; as if gone (<0.5) 42% {('Minor Courage', 147417): 8, ('Minor Courage', 172721): 1, ('Major Berserk', 61745): 1, ('Minor Berserk', 267570): 1}
+
+death > LISTED, another copy came first: 39 pairs
+   first hit 10-20 s after the death: n=  2 logs= 2  median  0.89; as if gone (<0.5) 0% {('Minor Berserk', 267570): 1, ('Major Brutality', 183049): 1}
+   first hit 20-40 s after the death: n=  3 logs= 3  median  1.00; as if gone (<0.5) 0% {('Minor Courage', 172721): 3}
+   first hit 40-80 s after the death: n= 11 logs= 8  median  1.00; as if gone (<0.5) 18% {('Minor Courage', 172721): 4, ('Major Berserk', 267420): 3, ('Minor Berserk', 267570): 2, ('Minor Berserk', 80481): 1}
+   first hit 80-1000000000 s after the death: n= 23 logs= 8  median  0.97; as if gone (<0.5) 22% {('Minor Berserk', 267570): 10, ('Powerful Assault', 61763): 5, ('Minor Courage', 172721): 3, ('Major Berserk', 267420): 2}
+
+death > FADED, another copy came first: 6 pairs
+   first hit 10-20 s after the death: n=  1 logs= 1  median  1.00; as if gone (<0.5) 0% {('Powerful Assault', 61763): 1}
+   first hit 20-40 s after the death: n=  4 logs= 4  median  0.92; as if gone (<0.5) 25% {('Merciless Charge', 99787): 3, ('Major Berserk', 267420): 1}
+   first hit 80-1000000000 s after the death: n=  1 logs= 1  median -0.91; as if gone (<0.5) 100% {('Minor Brutality', 120023): 1}

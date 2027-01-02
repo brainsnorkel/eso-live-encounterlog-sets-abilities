@@ -1,0 +1,8 @@
+('183049', 'FADED', 'own', True) 3278
+('183049', 'GAINED', 'own', True) 6060
+('183049', 'UPDATED', 'own', True) 1360
+('267554', 'FADED', 'own', True) 264
+('267554', 'GAINED', 'own', True) 434
+('267554', 'UPDATED', 'own', True) 2
+('183049', ('Major Brutality', '/esoui/art/icons/ability_mage_065.dds', 'F', 'T')) 366
+('267554', ('Major Brutality', '/esoui/art/icons/ability_mage_065.dds', 'F', 'T')) 90

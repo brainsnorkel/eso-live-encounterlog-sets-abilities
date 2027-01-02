@@ -1,0 +1,8 @@
+       rows  ci_excludes_1   max_dev   med_dev
+group                                         
+large    54       0.055556  0.004963  0.000000
+small    47       0.170213  0.022068  0.000000
+solo      9       0.555556  0.037939  0.009799
+real rows with |median-1| <= largest placebo |dev| in their group size:
+large 0.005 ['Burning critical', "Sul-Xan's Torment critical"]
+small 0.0221 ['Burning critical', 'Concussion critical', 'Diseased critical', 'Major Savagery critical', 'Major Savagery normal', 'Minor Brutality critical', 'Minor Prophecy critical', 'Minor Savagery critical', 'Off Balance critical', 'Overcharged critical', 'Stagger critical', 'Sundered critical', "Touch of Z'en critical", "Touch of Z'en normal"]

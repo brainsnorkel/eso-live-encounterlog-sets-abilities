@@ -1,0 +1,27 @@
+1151967 pairs whose two hits carry the same real effects
+
+an effect on the attacker put back:
+  put-back hit / clear hit, all                n=   5003  median 0.9787  p25 0.9725  p75 0.9896  equal 0.067  within 1% 0.143  within 5% 0.855  under 0.97: 0.212  over 1.03: 0.062
+    ticks                                      n=   2000  median 0.9802  p25 0.9681  p75 1.0000  equal 0.085  within 1% 0.182  within 5% 0.781  under 0.97: 0.279  over 1.03: 0.102
+    direct hits                                n=   3003  median 0.9783  p25 0.9741  p75 0.9846  equal 0.055  within 1% 0.116  within 5% 0.905  under 0.97: 0.168  over 1.03: 0.034
+    the put-back hit is the later one          n=   2528  median 0.9810  p25 0.9763  p75 0.9967  equal 0.065  within 1% 0.169  within 5% 0.873  under 0.97: 0.146  over 1.03: 0.078
+    the put-back hit is the earlier one        n=   2475  median 0.9766  p25 0.9683  p75 0.9829  equal 0.069  within 1% 0.116  within 5% 0.837  under 0.97: 0.280  over 1.03: 0.045
+
+an effect on the target put back:
+  put-back hit / clear hit, all                n=  29804  median 1.0000  p25 0.9958  p75 1.0015  equal 0.383  within 1% 0.628  within 5% 0.862  under 0.97: 0.121  over 1.03: 0.100
+    ticks                                      n=  19726  median 1.0000  p25 0.9969  p75 1.0008  equal 0.437  within 1% 0.636  within 5% 0.857  under 0.97: 0.127  over 1.03: 0.103
+    direct hits                                n=  10078  median 1.0000  p25 0.9942  p75 1.0023  equal 0.276  within 1% 0.613  within 5% 0.871  under 0.97: 0.109  over 1.03: 0.095
+    the put-back hit is the later one          n=  14016  median 1.0000  p25 1.0000  p75 1.0088  equal 0.372  within 1% 0.626  within 5% 0.858  under 0.97: 0.093  over 1.03: 0.134
+    the put-back hit is the earlier one        n=  15788  median 1.0000  p25 0.9883  p75 1.0000  equal 0.392  within 1% 0.630  within 5% 0.865  under 0.97: 0.145  over 1.03: 0.070
+
+a status effect on the target put back:
+  put-back hit / clear hit, all                n=   2541  median 1.0000  p25 0.9941  p75 1.0044  equal 0.271  within 1% 0.586  within 5% 0.816  under 0.97: 0.135  over 1.03: 0.119
+    ticks                                      n=   1622  median 1.0000  p25 0.9918  p75 1.0072  equal 0.242  within 1% 0.543  within 5% 0.779  under 0.97: 0.157  over 1.03: 0.142
+    direct hits                                n=    919  median 1.0000  p25 0.9961  p75 1.0018  equal 0.322  within 1% 0.664  within 5% 0.881  under 0.97: 0.096  over 1.03: 0.079
+    the put-back hit is the later one          n=   1396  median 1.0010  p25 1.0000  p75 1.0116  equal 0.236  within 1% 0.586  within 5% 0.810  under 0.97: 0.097  over 1.03: 0.164
+    the put-back hit is the earlier one        n=   1145  median 0.9989  p25 0.9849  p75 1.0000  equal 0.313  within 1% 0.587  within 5% 0.824  under 0.97: 0.180  over 1.03: 0.065
+
+for comparison, pairs with no put-back hit (later / earlier):
+  all                                          n=1095898  median 1.0009  p25 1.0000  p75 1.0098  equal 0.313  within 1% 0.660  within 5% 0.869  under 0.97: 0.058  over 1.03: 0.142
+    ticks                                      n= 556187  median 1.0007  p25 1.0000  p75 1.0158  equal 0.325  within 1% 0.592  within 5% 0.821  under 0.97: 0.071  over 1.03: 0.191
+    direct hits                                n= 539711  median 1.0009  p25 1.0000  p75 1.0064  equal 0.301  within 1% 0.731  within 5% 0.919  under 0.97: 0.044  over 1.03: 0.091
