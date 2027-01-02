@@ -5,8 +5,10 @@ player taunted with, and the marks on their bars (no Qt needed).
 The log's shape is from live logs of October 2026 (Sunspire, Dreadsail
 Reef, Lucent Citadel): every TAUNTED combat event shares its cast tracking
 id with the BEGIN_CAST of the skill that taunted, and the game keeps one
-Taunt debuff (ability 38254) on the enemy that GAINED, UPDATED and FADED
-lines bracket. Destructive Clench with an ice staff is cast and hits as
+Taunt debuff (ability 38254) on the enemy that GAINED and FADED lines
+bracket. The game writes no UPDATED for it (none in 441 split logs, January
+2027: docs/reference/encounterlog-format.md); the tests below that feed one
+check what the engine does with a line it would take all the same. Destructive Clench with an ice staff is cast and hits as
 Frost Clench, a different id with the same icon as the slotted skill.
 
 The uptime is the default Taunt rule (effect_rules, ``on boss each``): each
