@@ -395,6 +395,16 @@ them go when hidden. The whole instance as one scrub bar would have held
 every fight's states at once, a trial's thirty at up to 2.2 MB each; the
 strip and the read ahead hold two at most.
 
+The buff (#678; gui.positions_buffs and replay_buffs have the design): one
+of the group's buffs, picked in Show's Buff, whose icon stands above each
+player who has it. Most from becomes the buff's column, 'from whom and for
+how long', since a reader who asks about a buff is not asking what hit them,
+and the table has no width for a ninth column. A strip under the scrub bar
+has how many had it over the fight, with a button at its left that opens the
+same menu. The button stands under Play, where the scrub bar's times leave
+room, so picking a buff takes from the picture the strip's height and no
+more. With none picked every part is what it was.
+
 It holds no reference to the main window and stores no lambda on a child;
 its timers are its own: the single-shot 0 ms redraw, which draws a burst
 of updates to the fight once, playback's frames, and the picker's
@@ -454,6 +464,7 @@ from PySide6.QtWidgets import (
 import addon_markers
 import crutch_markers
 import map_outlines
+import replay_buffs
 from anon_names import is_anon
 from fight_locator import BOSS, ENEMY, LEAD_MS, SELF, TAIL_MS
 from gui import (
@@ -472,6 +483,16 @@ from gui.instance_strip import InstanceStrip, StripFight
 from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK, NameMask, file_names_only
 from gui.plain_text import plain_tip
+from gui.positions_buffs import (
+    NO_GIVER,
+    BuffButton,
+    BuffStrip,
+    FightBuff,
+    giver_styles,
+    icon_at,
+    moment_of,
+    tile,
+)
 from gui.positions_canvas import (
     BUTTON_ZOOM,
     DEAD,
@@ -520,6 +541,7 @@ from gui.positions_map import SmallMap, TableSide, place_of
 from gui.positions_panel import NO_PLAYER, HitsPanel, heading_words, healed_words
 from gui.positions_walls import Walls, drawn
 from gui.text_size import scaled_px
+from gui.timeline_strip import players_in_fight
 from gui.window_place import bring_into_reach
 from pull_outcome import clock, fight_outcome_text
 
@@ -639,6 +661,21 @@ MARKERS_WHY_FOR = {addon_markers.M0R: MARKERS_WHY_M0R, addon_markers.CRUTCH: MAR
 MARKERS_WHY_OF = "{addons}: {why}"
 MARKERS_WORDS = "Markers: {}"
 MARKERS_FROM = "{count} from {addon}"
+# Show's Buff (#678, gui.positions_buffs): one buff whose icon stands above
+# each player who has it; what its hover says, or why it is greyed
+BUFF_MENU = "Buff"
+BUFF_NONE = "None"
+BUFF_MENU_TIP = "A buff shown above each player who has it, in the colour of the player who gave it"
+BUFF_NO_FIGHT = "No fight is shown"
+BUFF_UNREAD = "This fight's lines were not read, so nobody's buffs can be shown"
+BUFF_NO_CHOICE = "No buff that the app knows was given to the group in this fight"
+BUFF_HEADER_TIP = ("Who gave each player {buff}, and the seconds until they are next without "
+                   "that giver's (a recast counts on)")
+# In the description, a giver with a name and no row, and several of them
+BUFF_NO_NUMBER = ("a giver with no number", "givers with no number")
+# and those of the group with no row who have it, one and several
+BUFF_UNROWED = ("{} player with no number has it", "{} players with no number have it")
+BUFF_UNROWED_WITHOUT = ("{} player with no number is without it", "{} players with no number are without it")
 SHOW_TIP = "What the canvas draws: which units, and the trail ({})"
 # Ticks (#302): the checkbox's hover, and Show's item that unticks the
 # fight's units
@@ -1497,15 +1534,76 @@ def markers_words(counts) -> str:
     return MARKERS_WORDS.format(", ".join(parts)) if parts else ""
 
 
+def buff_words(fight, into: int | None, units) -> str:
+    """Who has the picked buff (#678) and from whom, by number, never by
+    name, and who is without it: 'Major Slayer: 1, 4 and 5 from 10; 2 and 3
+    from 12; 10 and 12 own. Without it: 9'. *fight*: the FightBuff; *into*:
+    the moment of its bars, None outside the fight; *units*: the scene's.
+    Those without it are the living: a dead player has lost most of their
+    buffs, and that is not what a reader asks about.
+
+    A giver is told as the table's cell tells them, never as more than
+    is known. One with a name and no row is 'a giver with no number', not
+    a player: a row of the timeline names a pet by its own name
+    (replay_buffs.choices), and a player with no row is one too. A copy
+    the log names no giver of (a source of unit 0, and a row whose giver
+    the engine could not name) is 'giver not known', the cell's own words.
+    And where the only ones who may have it are two players of one name,
+    it says 'not known for 1 and 2' and not that nobody has it: one of
+    them does. Those of the group with no row (FightBuff.loose) are counted
+    last, '1 player with no number has it' and '1 player with no number is
+    without it': the strip counts them, and no icon and no cell stands for
+    them. Those are not the living alone, as the numbered are: the scene's
+    unit is not looked up for them."""
+    name = fight.buff.name
+    if into is None:
+        return f"{name}: shown for the fight only"
+    held, unsure = fight.held(into), fight.unsure(into)
+    groups: dict = {}       # (kind, the giver's number): the numbers, the givers' names
+    for unit_id in sorted(held, key=fight.numbers.__getitem__):
+        shown = held[unit_id][0]
+        giver = fight.numbers.get(fight.unit_of(shown.source))
+        who = ((3, 0) if shown.source == shown.target else (0, giver) if giver is not None
+               else (1, 0) if shown.source else (2, 0))
+        numbers, sources = groups.setdefault(who, ([], set()))
+        numbers.append(str(fight.numbers[unit_id]))
+        sources.add(shown.source)
+    parts = []
+    for (kind, giver), (numbers, sources) in sorted(groups.items()):
+        ending = {0: f" from {giver}", 1: f" from {BUFF_NO_NUMBER[len(sources) > 1]}",
+                  2: f", {NO_GIVER}", 3: " own"}[kind]
+        parts.append(f"{listed(numbers)}{ending}")
+    doubt = listed(str(n) for n in sorted(fight.numbers[unit_id] for unit_id in unsure))
+    loose = fight.unrowed(into)
+    unrowed = BUFF_UNROWED[loose > 1].format(loose) if loose else ""
+    lacking = fight.loose - loose
+    # What leads: who has it by number; else the doubt, else those with no
+    # number; and 'nobody has it' only where none of the three is so
+    lead = "; ".join(parts) or (f"not known for {doubt}" if unsure else unrowed) or "nobody has it"
+    words = [f"{name}: {lead}"]
+    without = [str(unit.number) for unit in units
+               if unit.mark == MARK_PLAYER and unit.key not in held and unit.key not in unsure
+               and unit.state is not None and unit.look != DEAD and unit.where not in (LEFT, NOT_YET)]
+    if without:
+        words.append(f"Without it: {listed(without)}")
+    if unsure and parts:
+        words.append(f"Not known for {doubt}")
+    if unrowed and unrowed != lead:
+        words.append(unrowed)
+    if lacking:
+        words.append(BUFF_UNROWED_WITHOUT[lacking > 1].format(lacking))
+    return ". ".join(words)
+
+
 def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
-                   ground: str = "", markers: str = "") -> str:
+                   ground: str = "", markers: str = "", buff: str = "") -> str:
     """The moment in one line, in numbers, never names: '1:50.0 into the
     fight. Lord Falgravn 80%. 12 players, 11 alive. Lowest: 8 at 42%.'; in
     the lead-in, '12 players, 3 alive, 9 not in the log yet'; with some of the
     living in a boss's portal, '12 players, 11 alive, 3 in the portal'; the
-    circles of Taleria's Deluge, 'Deluge: 7, 8 hit, 2 killed'; then the trail
-    drawn, the view, the map and the addons' markers, when given
-    (trail_words, view_words, map_words, markers_words)."""
+    circles of Taleria's Deluge, 'Deluge: 7, 8 hit, 2 killed'; then the buff
+    picked, the trail drawn, the view, the map and the addons' markers, when
+    given (buff_words, trail_words, view_words, map_words, markers_words)."""
     parts = [moment_words(scene.t, start, end)]
     for unit in boss_rows(scene.units):
         state = unit.state
@@ -1534,7 +1632,7 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
             parts.append(f"Lowest: {low.number} at "
                          f"{share_text(low.state.health, low.state.health_max)}")
     parts += [blast_text(blast._replace(name="")) for blast in scene.blasts]
-    parts += [words for words in (trail, view, ground, markers) if words]
+    parts += [words for words in (buff, trail, view, ground, markers) if words]
     return ". ".join(parts) + "."
 
 
@@ -1563,6 +1661,14 @@ class PositionsTable(QAbstractTableModel):
         self._face_icons: dict = {}
         self._muted = None      # the ink of a dead player's figures (#446)
         self._abilities = IconCache()  # Most from's icons (#446)
+        # The buff picked (#678), whose cells stand in Most from's place:
+        # its name, '' for none, its bundled icon or None, and the moment's
+        # cells (unit key -> positions_buffs.Cell); and the colour's name of
+        # each player who gave it to others, which their picture has
+        self._buff = ""
+        self._buff_image = None
+        self._buff_cells: dict = {}
+        self._giver_hues: dict = {}
         # The pictures, kept here and not in the module, so no pixmap
         # outlives the application
         self._icons: dict = {}
@@ -1614,17 +1720,59 @@ class PositionsTable(QAbstractTableModel):
             self.dataChanged.emit(self.index(0, 0), self.index(len(units) - 1, len(COLUMNS) - 1))
         return old != new
 
+    def set_buff(self, name: str, image: QImage | None = None) -> None:
+        """Most from's column becomes the buff *name*'s (#678), with its
+        icon *image* (None for one drawn by its initials); '' gives Most
+        from back."""
+        if (name, image is None) == (self._buff, self._buff_image is None):
+            return
+        self._buff, self._buff_image = name, image
+        self._buff_cells, self._giver_hues = {}, {}
+        self._icons.pop("buff", None)
+        self.headerDataChanged.emit(Qt.Horizontal, FROM_COL, FROM_COL)
+        if self._units:
+            self.dataChanged.emit(self.index(0, NUMBER_COL),
+                                  self.index(len(self._units) - 1, FROM_COL))
+
+    def set_buff_cells(self, cells: dict, hues: dict) -> None:
+        """The moment's cells of the buff and its givers' colours, before
+        the set_units that shows them."""
+        self._buff_cells, self._giver_hues = cells, hues
+
+    def header(self, column: int) -> str:
+        """A column's title: the buff's name over Most from's place (#678)."""
+        return self._buff if self._buff and column == FROM_COL else COLUMNS[column]
+
+    def text(self, unit, column: int, small: bool = False) -> str:
+        """A cell's text (cell_text), the buff's in Most from's place."""
+        if self._buff and column == FROM_COL:
+            cell = self._buff_cells.get(unit.key)
+            return cell.text if cell is not None else ""
+        return cell_text(unit, column, self._names, small)
+
+    def buff_of(self, unit) -> QIcon | None:
+        """The buff's icon in the cell of a player who has it (#678)."""
+        cell = self._buff_cells.get(unit.key)
+        if cell is None or not cell.has:
+            return None
+        if "buff" not in self._icons:
+            side, dpr = self._icon
+            self._icons["buff"] = icon_at(self._buff, self._buff_image, side, self._dark, dpr)
+        return self._icons["buff"]
+
     def ticked(self) -> dict:
         return dict(self._ticked)
 
     def icon_of(self, unit) -> QIcon:
         """A unit's picture: in the ink, a ticked unit's in its trail's
-        colour (#302). On a selected row it is in the selected ink the
+        colour (#302), and that of a player who gave the picked buff to
+        others in the colour their copies are outlined in (#678), which is
+        the tick's for one who is ticked. On a selected row it is in the selected ink the
         model was given (selected_ink: the highlighted text, on a
         highlight), and with none it is the same picture, given outright
         so that the style makes no tinted one of its own."""
         side, dpr = self._icon
-        hue = self._ticked.get(unit.key)
+        hue = self._ticked.get(unit.key) or self._giver_hues.get(unit.key)
         key = (unit.mark, unit.role, hue)
         icon = self._icons.get(key)
         if icon is None:
@@ -1729,8 +1877,11 @@ class PositionsTable(QAbstractTableModel):
         return 0 if parent is not None and parent.isValid() else len(COLUMNS)
 
     def headerData(self, section, orientation, role=Qt.DisplayRole):
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole and 0 <= section < len(COLUMNS):
-            return COLUMNS[section]
+        if orientation == Qt.Horizontal and 0 <= section < len(COLUMNS):
+            if role == Qt.DisplayRole:
+                return self.header(section)
+            if role == Qt.ToolTipRole and self._buff and section == FROM_COL:
+                return plain_tip(BUFF_HEADER_TIP.format(buff=self._buff))
         return None
 
     def flags(self, index):
@@ -1768,6 +1919,15 @@ class PositionsTable(QAbstractTableModel):
             if column != NUMBER_COL or ticks.identity(unit) is None:
                 return None
             return Qt.Checked if unit.key in self._ticked else Qt.Unchecked
+        if self._buff and column == FROM_COL and role != _DISPLAY:
+            # The picked buff's cell (#678): every copy in the hover, and no
+            # hidden name to a screen reader
+            if role == _DECORATION:
+                return self.buff_of(unit)
+            cell = self._buff_cells.get(unit.key)
+            if cell is None or role not in (_TOOLTIP, _ACCESSIBLE):
+                return None
+            return plain_tip(cell.tip) if role == _TOOLTIP else cell.spoken
         if role == _TOOLTIP and column == NUMBER_COL:
             return TICK_TIP if ticks.identity(unit) is not None else None
         if role == _FOREGROUND:
@@ -1782,7 +1942,7 @@ class PositionsTable(QAbstractTableModel):
             tip = death_tip(unit, self._names)
             return plain_tip(tip if tip is not None else cell_text(unit, column, self._names))
         if role == _DISPLAY:
-            return cell_text(unit, column, self._names, compact())
+            return self.text(unit, column, compact())
         if role == _ACCESSIBLE:
             if column == NAME_COL and unit.mark != MARK_BOSS and self._names.hides(unit.name):
                 return HIDDEN_NAME
@@ -2019,6 +2179,21 @@ class PositionsWindow(QDialog):
         self._marker_ask = None
         self._marker_chart = None
         self._hard = (None, None)
+        # The buff shown above the players (#678, gui.positions_buffs): the
+        # name picked, kept for the app run as the trail is; what the fight
+        # shown offers; the picked one in that fight (a FightBuff), None when
+        # it offers none of the name; its givers' colours and what they were
+        # worked out from; the bundled icons; what the menu was filled with;
+        # and Most from's width, given back when the buff is put away, with
+        # what the buff's column was last fitted for
+        self._picked_buff = ""
+        self._buff_choices: list = []
+        self._buff = None
+        self._buff_styles: tuple = (None, {}, None)
+        self._buff_icons = IconCache()
+        self._buff_menu_for = None
+        self._from_width = None
+        self._buff_fitted = None
 
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
@@ -2213,6 +2388,12 @@ class PositionsWindow(QDialog):
             self._icon_actions[size] = action
         self._icon_sizes.triggered.connect(self._on_icon_size)
         self.show_menu.aboutToShow.connect(self._fill_icon_menu)
+        # The buff above the players (#678): this fight's, filled as the
+        # fight is bound (_bind_buffs); the button by the strip opens it too
+        self.buff_menu = self.show_menu.addMenu(BUFF_MENU)
+        self.buff_menu.setAccessibleName(BUFF_MENU)
+        self.buff_menu.triggered.connect(self._on_buff_picked)
+        self._buff_items = QActionGroup(self)
         # The trail (#246), items of Show: what the canvas draws (each names
         # the trail: TRAIL_ITEMS). Each choice's value in its action's data,
         # read by one bound method per group: no lambda on a child (see the
@@ -2284,8 +2465,19 @@ class PositionsWindow(QDialog):
         # Play and the speed beside the bar the moment runs along, not in
         # the row above, which has no room left at 200% text
         playback = QHBoxLayout()
-        playback.addWidget(self.play_button, 0, Qt.AlignTop)
-        playback.addWidget(self.speed_box, 0, Qt.AlignTop)
+        play = QHBoxLayout()
+        play.addWidget(self.play_button, 0, Qt.AlignTop)
+        play.addWidget(self.speed_box, 0, Qt.AlignTop)
+        # The picked buff's button (#678) under them, in the room the bar's
+        # times leave there, so that it costs the picture no height
+        self.buff_button = BuffButton()
+        self.buff_button.setMenu(self.buff_menu)
+        self.buff_button.setVisible(False)
+        left = QVBoxLayout()
+        left.addLayout(play)
+        left.addWidget(self.buff_button)
+        left.addStretch(1)
+        playback.addLayout(left)
         # The instance strip (#452, step 4) under the bar, with no spacing:
         # the window's least height has 15 px to spare at 200% text
         self.instance_strip = InstanceStrip()
@@ -2293,6 +2485,10 @@ class PositionsWindow(QDialog):
         bar = QVBoxLayout()
         bar.setSpacing(0)
         bar.addWidget(self.scrub)
+        # How many have the picked buff (#678), on the bar's own time axis
+        self.buff_strip = BuffStrip(self.scrub)
+        self.buff_strip.moment_requested.connect(self._go_to)
+        bar.addWidget(self.buff_strip)
         bar.addWidget(self.instance_strip)
         playback.addLayout(bar, 1)
         # The fights' pager (#452) at the row's end, as a player's previous
@@ -2336,7 +2532,7 @@ class PositionsWindow(QDialog):
         self._forget_choices.timeout.connect(self._clear_choices)
 
         QWidget.setTabOrder(self.scrub, self.table)
-        order = (self.table, self.play_button, self.speed_box, self.previous_death, self.back,
+        order = (self.table, self.play_button, self.speed_box, self.buff_button, self.previous_death, self.back,
                  self.forward, self.next_death, self.zoom_out_button, self.zoom_in_button,
                  self.fit_button, self.show_button, self.previous_fight, self.fights_button,
                  self.next_fight, self.show_in_list)
@@ -2346,6 +2542,7 @@ class PositionsWindow(QDialog):
         self._fit_play_button()
         self._fit_clock()
         self._fill_play_button()
+        self._fill_buff_menu()
         self.resize(*self._default_size())
 
     def _button(self, text: str, name: str, tip: str, slot) -> QToolButton:
@@ -2762,6 +2959,155 @@ class PositionsWindow(QDialog):
         on = player_icons.enabled()
         self.icon_menu.menuAction().setEnabled(on)
         self.icon_menu.menuAction().setToolTip(ICON_MENU_TIP if on else ICON_MENU_OFF_TIP)
+
+    # ---- the picked buff (#678, gui.positions_buffs) ----
+
+    def buff(self) -> str:
+        """The name of the buff shown in this fight, '' for none."""
+        return self._buff.buff.name if self._buff is not None else ""
+
+    def buff_choices(self) -> list:
+        """The buffs this fight offers (replay_buffs.Buff), in the menu's
+        order."""
+        return list(self._buff_choices)
+
+    def set_buff(self, name: str) -> None:
+        """Show the buff *name* above those who have it, '' for none; kept
+        for the fights after this one. Playing plays on: no moment moves."""
+        self._picked_buff = str(name or "")
+        self._show_buff()
+        if self._entry is not None and self.isVisible():
+            self._draw(sync_table=False)
+
+    def _on_buff_picked(self, action) -> None:
+        self.set_buff(action.data())
+
+    def _reading(self) -> bool:
+        """Whether the fight's lines are still being read."""
+        return self._states is None and self._message == READING
+
+    def _bind_buffs(self) -> None:
+        """What the fight offers, now: the rows of its own timeline, and
+        once its lines are read those read back from them. While they are
+        being read the rows are there already, so the strip does not go and
+        come back with each fight."""
+        states = self._states
+        self._buff_choices = (replay_buffs.choices(
+            getattr(self._entry, "tracked", None) or (), states.buffs if states is not None else ())
+            if states is not None or self._reading() else [])
+        self._show_buff()
+
+    def _show_buff(self) -> None:
+        """The picked buff in this fight, everywhere but at the moment: the
+        menu, the button, the strip and the table's column."""
+        picked = self._picked_buff.casefold()
+        buff = next((buff for buff in self._buff_choices if buff.name.casefold() == picked), None)
+        if buff is None and picked and self._reading():
+            # Perhaps one of those read back: its place is kept until then
+            name, icon = replay_buffs.known(picked) or (self._picked_buff, "")
+            buff = replay_buffs.Buff(name, icon, (), False)
+        self._buff = (FightBuff(buff, self._roster,
+                                players_in_fight(getattr(self._entry, "player_names", None)))
+                      if buff is not None else None)
+        self._buff_styles = (None, {}, None)
+        self._fill_buff_menu()
+        image = self._buff_icons.image(buff.icon) if buff is not None else None
+        if buff is not None:
+            self.buff_button.set_buff(buff.name, icon_at(
+                buff.name, image, max(10, scaled_px(14)), is_dark(self), self.devicePixelRatioF()))
+        self.buff_button.setVisible(buff is not None)
+        self.buff_strip.set_buff(self._buff)
+        self.model.set_buff(buff.name if buff is not None else "", image)
+        self._fit_from()
+
+    def _fill_buff_menu(self) -> None:
+        """None and this fight's buffs, made again only when they are
+        others: a fight that goes on is bound again at each update, and the
+        menu may be open. Greyed, with why in its hover, when there are
+        none."""
+        have = bool(self._buff_choices)
+        why = ("" if have else BUFF_NO_FIGHT if self._entry is None else READING if self._reading()
+               else BUFF_UNREAD if self._states is None else BUFF_NO_CHOICE)
+        entry = self.buff_menu.menuAction()
+        entry.setEnabled(have)
+        entry.setToolTip(why or BUFF_MENU_TIP)
+        self.buff_menu.setAccessibleDescription(why or BUFF_MENU_TIP)
+        side, dark, dpr = max(10, scaled_px(16)), is_dark(self), self.devicePixelRatioF()
+        wanted = ([(buff.name, buff.icon) for buff in self._buff_choices], side, dark, dpr)
+        if wanted != self._buff_menu_for:
+            self._buff_menu_for = wanted
+            self.buff_menu.clear()
+            for name, icon in [("", ""), *wanted[0]]:
+                action = self.buff_menu.addAction(_menu_text(name) if name else BUFF_NONE)
+                action.setCheckable(True)
+                action.setData(name)
+                if name:
+                    action.setIcon(icon_at(name, self._buff_icons.image(icon), side, dark, dpr))
+                self._buff_items.addAction(action)
+        shown = self.buff().casefold()
+        actions = self.buff_menu.actions()
+        next((action for action in actions if action.data().casefold() == shown),
+             actions[0]).setChecked(True)
+
+    def _buff_into(self) -> int | None:
+        """The moment of the picked buff's bars: None outside the fight."""
+        span = self._span()
+        return None if span is None else moment_of(self._t - span[1], span[2] - span[1])
+
+    def _buff_look(self) -> tuple:
+        """(the givers' colours, a giver with no row's): worked out again
+        only for other ticks, another theme or another set of colours, so a
+        frame of playback costs none of it."""
+        dark = is_dark(self.canvas)
+        key = (tuple((unit_id, follow.slot) for unit_id, follow in self._followed.items()),
+               dark, self._colorblind)
+        if self._buff_styles[0] != key:
+            self._buff_styles = (key, giver_styles(self._buff.givers, self._followed, dark,
+                                                   self._colorblind), self.canvas.muted())
+        return self._buff_styles[1:]
+
+    def _mark_buff(self) -> None:
+        """The picked buff's icons above the players who have it now."""
+        if self._buff is None or self._states is None:
+            self.canvas.set_buff(None)
+            return
+        buff = self._buff.buff
+        image = self._buff_icons.image(buff.icon)
+        if image is None:
+            image = tile(buff.name, is_dark(self.canvas))
+        self.canvas.set_buff(image, self._buff.marks(self._buff_into(), *self._buff_look()))
+
+    def _fill_buff_cells(self) -> None:
+        """The table's cells of the picked buff, and its givers' colours."""
+        if self._buff is not None:
+            self.model.set_buff_cells(
+                self._buff.cells(self._buff_into(), self._names),
+                {unit_id: style.colour.name() for unit_id, style in self._buff_look()[0].items()})
+
+    def _fit_from(self) -> None:
+        """Most from's column as wide as the picked buff's cells get in this
+        fight, and as the reader had it again once none is shown; fitted
+        once for a fight, a buff and a mask, so a width the reader drags
+        stays."""
+        texts = self._buff.widest(self._names) if self._buff is not None else None
+        if texts == self._buff_fitted:
+            return
+        before, self._buff_fitted = self._buff_fitted, texts
+        if texts is None:
+            if self._from_width is not None:
+                self.table.setColumnWidth(FROM_COL, self._from_width)
+            self._from_width = None
+            return
+        if before is None:
+            self._from_width = self.table.columnWidth(FROM_COL)
+        self.table.setColumnWidth(FROM_COL, self._buff_width(texts))
+
+    def _buff_width(self, texts) -> int:
+        metrics = QFontMetrics(self.table.font())
+        return max(self.table.horizontalHeader().sectionSizeHint(FROM_COL),
+                   max((metrics.horizontalAdvance(text) for text in texts), default=0)
+                   + metrics.horizontalAdvance("M") + 2 * scaled_px(4)
+                   + self.table.iconSize().width())
 
     # ---- the grey map (#438), the walls (#418) and the small map (#417) ----
 
@@ -3477,6 +3823,7 @@ class PositionsWindow(QDialog):
         self._ticks.session = self._session()
         if self._hits is not None and entry is not None:
             self._hits.bind(entry)
+        self._bind_buffs()
 
     def _session(self) -> str:
         """The stamp of the logging session of the fight shown, by which an
@@ -3518,7 +3865,7 @@ class PositionsWindow(QDialog):
         entry = self._entry
         if entry is None:
             return
-        self.canvas.set_moving(self._playing)
+        self.canvas.set_moving(self._playing, self._speed)
         span = self._span()
         if span is not None:
             self._t = max(span[0], min(span[3], self._t))
@@ -3532,10 +3879,12 @@ class PositionsWindow(QDialog):
                 self._keep_view()
                 self._follow_ticked()
                 self.canvas.set_scene(self._scene, self._names)
+                self._mark_buff()
                 self._fill_map()
                 self._fill_bosses(describe=False)
             if span is not None:
                 self.scrub.move_to(self._t)
+            self.buff_strip.set_moment(self._t, describe=False)
             self._fill_strip(span)
             return
         self.fight_label.setText(header_line(entry, self._t - start if span is not None else None))
@@ -3548,6 +3897,7 @@ class PositionsWindow(QDialog):
             self._followed = {}
             self.canvas.set_followed({})
             self.canvas.set_message(self._message)
+            self._mark_buff()
             self._fill_table([])
             self.panel.show_nothing(self._message or NO_PLAYER)
             self.boss_bars.set_bosses([])
@@ -3559,6 +3909,8 @@ class PositionsWindow(QDialog):
             self._keep_view()
             self._follow_ticked()
             self.canvas.set_scene(self._scene, self._names)
+            self._mark_buff()
+            self._fill_buff_cells()
             rows_changed = self._fill_table(self._table_units())
             self._fill_panel(start)
             self._fill_bosses()
@@ -3581,6 +3933,7 @@ class PositionsWindow(QDialog):
                 for bar, value in scrolled:
                     bar.setValue(value)
         self._fill_scrub(span)
+        self.buff_strip.set_moment(self._t)
         self._fill_strip(span)
         self._fill_buttons()
         self._fill_play_button()
@@ -3686,7 +4039,9 @@ class PositionsWindow(QDialog):
                 view_words(self.follows(), self.canvas.zoom(),
                            self.canvas.view_is_fitted(), self.canvas.isometric()),
                 map_words(self._scene.frame_name, self._walls_in_view()),
-                markers_words(self._markers_in_view()))
+                markers_words(self._markers_in_view()),
+                buff_words(self._buff, self._buff_into(), self._scene.units)
+                if self._buff is not None else "")
         self._copied = moment_summary(self._scene._replace(blasts=()), *said)
         return moment_summary(self._scene, *said) if self._scene.blasts else self._copied
 
@@ -3918,6 +4273,12 @@ class PositionsWindow(QDialog):
                 least += self.table.iconSize().width() + scaled_px(4)
             if self.table.columnWidth(column) < least or column == FROM_COL:
                 self.table.setColumnWidth(column, least)
+        if self._buff is not None:
+            # The picked buff's (#678); what was fitted is Most from's, for
+            # when the buff is put away
+            self._from_width = self.table.columnWidth(FROM_COL)
+            self._buff_fitted = self._buff.widest(self._names)
+            self.table.setColumnWidth(FROM_COL, self._buff_width(self._buff_fitted))
         self.table.setColumnWidth(STATE_COL, self._state_width(metrics, pad))
         self._fit_number(metrics, row)
         self._adds_fitted = self.table.columnWidth(NAME_COL)
@@ -4103,9 +4464,9 @@ class PositionsWindow(QDialog):
             lines.append(self._message)
             return "\n".join(line for line in lines if line)
         lines.append(self._copied)
-        lines.append("\t".join(COLUMNS))
+        lines.append("\t".join(self.model.header(column) for column in range(len(COLUMNS))))
         for unit in self.model.units():
-            lines.append("\t".join(cell_text(unit, column, self._names)
+            lines.append("\t".join(self.model.text(unit, column)
                                    for column in range(len(COLUMNS))))
         panel = self.panel.text()
         if panel:
@@ -4166,6 +4527,8 @@ class PositionsWindow(QDialog):
         self._wanted = None
         self._drop_states("")
         self._scene = None
+        self._bind_buffs()  # its bars let go; the name picked is kept (#678)
+        self._mark_buff()
         self.canvas.set_message("")
         self._forget_markers()  # an answer still to come is dropped (#532)
         self._fill_map()

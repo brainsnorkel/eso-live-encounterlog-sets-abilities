@@ -321,6 +321,10 @@ TOPICS = [
         "src/gui/positions_stacks.py",
         "src/gui/main_window.py:MainWindow.show_moment",
     ]),
+    ("Positions: a buff, who has it and who gave it", [
+        "src/replay_buffs.py",
+        "src/gui/positions_buffs.py",
+    ]),
     ("The walls of the game's maps", [
         "src/map_outlines.py",
         "scripts/extract_map_outlines.py",
