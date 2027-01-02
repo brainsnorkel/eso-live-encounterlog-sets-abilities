@@ -1,0 +1,38 @@
+
+== large groups: share of players' hits with the effect standing on the attacker ==
+  effect                  11.2      11.3      12.0      12.1
+  hits               1,641,099 3,393,797 3,331,840 2,255,521
+  Major Brutality        84.9%     90.0%     84.1%     89.9%
+  Major Sorcery          43.3%     72.5%     72.0%      0.2%
+  Minor Brutality        64.2%     53.5%     62.4%     75.0%
+  Minor Sorcery          57.1%     77.4%     52.8%      0.0%
+  Major Savagery         52.6%     43.6%     54.8%     71.4%
+  Major Prophecy         73.0%     62.6%     55.6%      0.4%
+  Minor Savagery         98.9%     98.5%     75.6%     71.8%
+  Minor Prophecy          0.2%     15.3%     55.3%      0.0%
+
+== small groups: share of players' hits with the effect standing on the attacker ==
+  effect                  11.2      11.3      12.0      12.1
+  hits                 143,682   166,338   863,676   141,669
+  Major Brutality        81.5%     78.0%     71.7%     67.9%
+  Major Sorcery          40.5%     37.8%     38.0%      0.0%
+  Minor Brutality        35.6%      6.4%     28.7%     23.1%
+  Minor Sorcery          86.7%     37.3%     43.8%      0.0%
+  Major Savagery         65.7%     51.3%     48.3%     45.8%
+  Major Prophecy         62.2%     50.3%     44.7%      0.0%
+  Minor Savagery         97.8%     95.2%     66.9%     50.3%
+  Minor Prophecy          0.0%      0.0%      7.6%      0.0%
+
+== first and last day a hit was dealt with each standing (any group size), and the days of each version ==
+  version 11.2: fights from 2026-01-12 to 2026-03-03 (1,096 fights)
+  version 11.3: fights from 2026-03-11 to 2026-06-07 (2,178 fights)
+  version 12.0: fights from 2026-06-11 to 2026-09-27 (3,480 fights)
+  version 12.1: fights from 2026-09-29 to 2026-12-06 (1,896 fights)
+  Major Brutality    2026-01-12 to 2026-12-06   (10,360,289 hits)
+  Major Sorcery      2026-01-12 to 2026-12-06   (6,056,174 hits)
+  Minor Brutality    2026-01-12 to 2026-12-06   (6,994,506 hits)
+  Minor Sorcery      2026-01-12 to 2026-09-27   (5,907,156 hits)
+  Major Savagery     2026-01-12 to 2026-12-06   (6,541,605 hits)
+  Major Prophecy     2026-01-12 to 2026-12-06   (5,760,912 hits)
+  Minor Savagery     2026-01-12 to 2026-12-06   (10,098,961 hits)
+  Minor Prophecy     2026-01-22 to 2026-09-27   (2,431,972 hits)

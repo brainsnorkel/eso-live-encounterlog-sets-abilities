@@ -1,0 +1,10 @@
+Major Courage: 28 flat abilities (factor<1.01), 78 responsive (>=1.03)
+  flat: pairs 4078, tick share (pair-weighted) 0.72, median gap 1646 ms
+     same abilities under Major Slayer: 25 with 20+ pairs, median factor 1.0696, share under 1.01 0.00
+     same abilities under Major Breach: 15 with 20+ pairs, median factor 1.1445, share under 1.01 0.00
+     same abilities under Minor Berserk: 24 with 20+ pairs, median factor 1.0363, share under 1.01 0.04
+  responsive: pairs 20682, tick share (pair-weighted) 0.64, median gap 922 ms
+     same abilities under Major Slayer: 73 with 20+ pairs, median factor 1.0758, share under 1.01 0.01
+     same abilities under Major Breach: 49 with 20+ pairs, median factor 1.1482, share under 1.01 0.00
+     same abilities under Minor Berserk: 69 with 20+ pairs, median factor 1.0373, share under 1.01 0.09
+Minor Berserk flat abilities: 8; overlap with Courage-flat: 1; tick share 0.93

@@ -1,0 +1,39 @@
+pairs with every other followed effect equal: 1323101; the count differs by one in 340178 (12489 by 34 holders)
+one status effect more, by the count it is added to (the lower count of the pair): the later-against-earlier factor,
+as the mean (the median is 1.0000 wherever half the pairs are two equal hits) and the share of pairs that rose by 0.2% or more less the share that fell by as much
+  holders
+    from 0 to 1: mean x1.0751, median x1.0728 [1.0632, 1.0815], rose less fell +80.0%; p75 x1.1111, p90 x1.1565; 695 pairs, 25 people, 89 logs, 6% on a boss
+    from 1 to 2: mean x1.0648, median x1.0615 [1.0551, 1.0705], rose less fell +79.6%; p75 x1.1010, p90 x1.1357; 941 pairs, 22 people, 84 logs, 10% on a boss
+    from 2 to 3: mean x1.0374, median x1.0363 [1.0296, 1.0402], rose less fell +60.5%; p75 x1.0652, p90 x1.1009; 984 pairs, 28 people, 86 logs, 21% on a boss
+    from 3 to 4: mean x1.0077, median x1.0000 [1.0000, 1.0008], rose less fell +16.3%; p75 x1.0185, p90 x1.0538; 1341 pairs, 28 people, 86 logs, 39% on a boss
+    from 4 to 5: mean x1.0061, median x1.0000 [1.0000, 1.0014], rose less fell +17.4%; p75 x1.0124, p90 x1.0403; 1435 pairs, 28 people, 93 logs, 47% on a boss
+    from 5 to 6: mean x1.0041, median x1.0000 [1.0000, 1.0011], rose less fell +16.6%; p75 x1.0116, p90 x1.0346; 1659 pairs, 30 people, 94 logs, 54% on a boss
+    from 6 to 7: mean x1.0032, median x1.0000 [1.0000, 1.0000], rose less fell +13.4%; p75 x1.0102, p90 x1.0404; 2239 pairs, 29 people, 89 logs, 63% on a boss
+    from 7 to 8: mean x1.0016, median x1.0000 [1.0000, 1.0000], rose less fell +3.0%; p75 x1.0048, p90 x1.0451; 3195 pairs, 28 people, 72 logs, 82% on a boss
+  Wardens without it
+    from 0 to 1: mean x1.0073, median x1.0000 [1.0000, 1.0000], rose less fell +14.2%; p75 x1.0000, p90 x1.0469; 1259 pairs, 106 people, 159 logs, 9% on a boss
+    from 1 to 2: mean x1.0062, median x1.0000 [1.0000, 1.0000], rose less fell +14.5%; p75 x1.0029, p90 x1.0413; 1826 pairs, 112 people, 165 logs, 17% on a boss
+    from 2 to 3: mean x1.0042, median x1.0000 [1.0000, 1.0000], rose less fell +11.2%; p75 x1.0029, p90 x1.0381; 1996 pairs, 119 people, 169 logs, 25% on a boss
+    from 3 to 4: mean x1.0036, median x1.0000 [1.0000, 1.0000], rose less fell +11.1%; p75 x1.0029, p90 x1.0338; 2482 pairs, 130 people, 171 logs, 35% on a boss
+    from 4 to 5: mean x1.0030, median x1.0000 [1.0000, 1.0000], rose less fell +8.2%; p75 x1.0017, p90 x1.0250; 2626 pairs, 130 people, 178 logs, 48% on a boss
+    from 5 to 6: mean x1.0013, median x1.0000 [1.0000, 1.0000], rose less fell +5.5%; p75 x1.0007, p90 x1.0225; 2630 pairs, 132 people, 171 logs, 63% on a boss
+    from 6 to 7: mean x1.0005, median x1.0000 [1.0000, 1.0000], rose less fell +2.3%; p75 x1.0000, p90 x1.0231; 2989 pairs, 131 people, 161 logs, 78% on a boss
+    from 7 to 8: mean x1.0014, median x1.0000 [1.0000, 1.0000], rose less fell +2.5%; p75 x1.0000, p90 x1.0269; 2718 pairs, 118 people, 144 logs, 86% on a boss
+  everyone else
+    from 0 to 1: mean x1.0130, median x1.0000 [1.0000, 1.0000], rose less fell +27.3%; p75 x1.0220, p90 x1.0709; 19562 pairs, 1105 people, 369 logs, 13% on a boss
+    from 1 to 2: mean x1.0085, median x1.0000 [1.0000, 1.0000], rose less fell +21.1%; p75 x1.0148, p90 x1.0585; 25241 pairs, 1136 people, 365 logs, 22% on a boss
+    from 2 to 3: mean x1.0061, median x1.0000 [1.0000, 1.0000], rose less fell +16.5%; p75 x1.0113, p90 x1.0511; 31128 pairs, 1164 people, 364 logs, 31% on a boss
+    from 3 to 4: mean x1.0043, median x1.0000 [1.0000, 1.0000], rose less fell +12.7%; p75 x1.0092, p90 x1.0462; 40825 pairs, 1207 people, 361 logs, 40% on a boss
+    from 4 to 5: mean x1.0034, median x1.0000 [1.0000, 1.0000], rose less fell +10.8%; p75 x1.0080, p90 x1.0428; 45517 pairs, 1241 people, 359 logs, 50% on a boss
+    from 5 to 6: mean x1.0022, median x1.0000 [1.0000, 1.0000], rose less fell +7.0%; p75 x1.0065, p90 x1.0401; 50617 pairs, 1238 people, 345 logs, 63% on a boss
+    from 6 to 7: mean x1.0021, median x1.0000 [1.0000, 1.0000], rose less fell +6.0%; p75 x1.0050, p90 x1.0389; 50210 pairs, 1189 people, 303 logs, 76% on a boss
+    from 7 to 8: mean x1.0012, median x1.0000 [1.0000, 1.0000], rose less fell +3.1%; p75 x1.0049, p90 x1.0385; 46063 pairs, 1062 people, 234 logs, 87% on a boss
+  count equal, holders: mean x1.0061, rose less fell +26.3% (28934 pairs)
+  count equal, everyone else: mean x1.0080, rose less fell +30.0% (881641 pairs)
+  holders, direct hits, from a count of 0 to 2: mean x1.0642, median x1.0634, rose less fell +67.9% (377 pairs, 7 people)
+  holders, direct hits, from a count of 3 to 4: mean x1.0076, median x1.0000, rose less fell +18.1% (541 pairs, 18 people)
+  holders, direct hits, from a count of 5 to 7: mean x1.0023, median x1.0000, rose less fell +7.5% (1648 pairs, 30 people)
+  holders, ticks, from a count of 0 to 2: mean x1.0559, median x1.0514, rose less fell +73.3% (2243 pairs, 32 people)
+  holders, ticks, from a count of 3 to 4: mean x1.0067, median x1.0000, rose less fell +16.6% (2235 pairs, 30 people)
+  holders, ticks, from a count of 5 to 7: mean x1.0028, median x1.0000, rose less fell +10.1% (5445 pairs, 32 people)
+  holders, the first three steps together: x1.180

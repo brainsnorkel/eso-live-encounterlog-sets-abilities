@@ -1,0 +1,49 @@
+         ctx               effect  placebo  reach  people_with_own_factor default  clip    lo    hi factor_w noclip default_only
+12 vet trial       Minor Vitality     True 10.13%                     492  1.0000 0.00% 0.00% 0.00%   1.0001 -0.00%        0.00%
+12 vet trial        Major Heroism     True 28.41%                     239  1.0000 0.01% 0.00% 0.01%   1.0002  0.00%        0.00%
+12 vet trial        Minor Heroism     True 38.75%                     144  1.0000 0.07% 0.05% 0.09%   1.0018  0.06%        0.00%
+12 vet trial        Minor Resolve     True 65.67%                     206  1.0000 0.10% 0.08% 0.12%   1.0015  0.10%        0.00%
+12 vet trial        Major Resolve     True 76.18%                     165  1.0000 0.06% 0.03% 0.09%   1.0008  0.05%        0.00%
+12 vet trial     Minor Protection     True 22.08%                     103  1.0000 0.01% 0.01% 0.01%   1.0004  0.01%        0.00%
+12 vet trial     Major Expedition     True 13.71%                     146  1.0000 0.01% 0.01% 0.02%   1.0008  0.00%        0.00%
+12 vet trial        Major Evasion     True 41.48%                      66  0.9991 0.00% 0.00% 0.00%   1.0000 -0.06%        0.00%
+12 vet trial         Major Defile     True 60.26%                     218  1.0000 0.05% 0.04% 0.08%   1.0010  0.05%        0.00%
+12 vet trial           Minor Maim     True 91.01%                     170  1.0000 0.09% 0.07% 0.13%   1.0010  0.09%        0.00%
+12 vet trial           Major Maim     True 26.53%                     246  1.0000 0.01% 0.00% 0.01%   1.0002  0.00%        0.00%
+12 vet trial                Taunt     True 91.49%                     121  1.0000 0.01% 0.01% 0.02%   1.0002 -0.00%        0.00%
+12 vet trial Off Balance Immunity     True 50.68%                      92  1.0000 0.00% 0.00% 0.00%   1.0000 -0.02%        0.00%
+12 vet trial      Minor Lifesteal     True 66.40%                     147  1.0000 0.09% 0.07% 0.11%   1.0013  0.09%        0.00%
+12 vet trial   Minor Magickasteal     True 91.28%                      65  1.0009 0.16% 0.14% 0.17%   1.0017  0.16%        0.09%
+12 vet trial      Minor Cowardice     True  4.67%                      88  1.0000 0.01% 0.00% 0.02%   1.0023  0.01%        0.00%
+12 vet trial        Major Courage    False 78.59%                     420  1.0568 4.28% 4.08% 4.45%   1.0551  4.28%        4.41%
+12 vet trial        Minor Courage    False 48.41%                     294  1.0303 1.45% 1.29% 1.61%   1.0304  1.45%        1.44%
+12 vet trial     Powerful Assault    False 37.63%                     294  1.0378 1.32% 1.16% 1.51%   1.0359  1.32%        1.39%
+12 vet trial     Pearlescent Ward    False 73.32%                     103  1.0216 1.49% 1.37% 1.60%   1.0204  1.49%        1.58%
+12 vet trial         Major Slayer    False 41.31%                     349  1.0724 2.76% 2.50% 3.02%   1.0695  2.76%        2.87%
+12 vet trial        Minor Berserk    False 77.11%                     384  1.0375 2.69% 2.60% 2.78%   1.0352  2.63%        2.87%
+12 vet trial          Off Balance    False 30.07%                     686  1.0249 1.08% 1.01% 1.15%   1.0381  1.07%        0.74%
+12 vet trial        Touch of Z'en    False 23.37%                      45  1.0366 0.93% 0.71% 1.16%   1.0414  0.93%        0.83%
+     2-4 vet       Minor Vitality     True  2.58%                     492  1.0000 0.00% 0.00% 0.00%   1.0000 -0.00%        0.00%
+     2-4 vet        Major Heroism     True  3.98%                     239  1.0000 0.00% 0.00% 0.00%   1.0000 -0.00%        0.00%
+     2-4 vet        Minor Heroism     True 26.62%                     144  1.0000 0.16% 0.07% 0.29%   1.0061  0.13%        0.00%
+     2-4 vet        Minor Resolve     True 32.66%                     206  1.0000 0.06% 0.03% 0.10%   1.0018  0.05%        0.00%
+     2-4 vet        Major Resolve     True 46.24%                     165  1.0000 0.00% 0.00% 0.01%   1.0001  0.00%        0.00%
+     2-4 vet     Minor Protection     True  9.23%                     103  1.0000 0.00% 0.00% 0.00%   1.0000  0.00%        0.00%
+     2-4 vet     Major Expedition     True  7.86%                     146  0.9979 0.00% 0.00% 0.01%   1.0004 -0.01%        0.00%
+     2-4 vet        Major Evasion     True 51.98%                      66  0.9942 0.00% 0.00% 0.00%   1.0000 -0.17%        0.00%
+     2-4 vet         Major Defile     True  7.90%                     218  1.0000 0.00% 0.00% 0.00%   1.0002  0.00%        0.00%
+     2-4 vet           Minor Maim     True 67.88%                     170  1.0000 0.08% 0.05% 0.11%   1.0012  0.07%        0.00%
+     2-4 vet           Major Maim     True  9.43%                     246  1.0000 0.01% 0.00% 0.01%   1.0007  0.01%        0.00%
+     2-4 vet                Taunt     True 89.26%                     121  1.0000 0.02% 0.00% 0.05%   1.0002  0.02%        0.00%
+     2-4 vet Off Balance Immunity     True 14.05%                      92  1.0000 0.00% 0.00% 0.00%   1.0000 -0.00%        0.00%
+     2-4 vet      Minor Lifesteal     True 16.33%                     147  1.0000 0.04% 0.01% 0.09%   1.0025  0.04%        0.00%
+     2-4 vet   Minor Magickasteal     True 69.31%                      65  1.0050 0.30% 0.27% 0.33%   1.0043  0.30%        0.35%
+     2-4 vet      Minor Cowardice     True  4.06%                      88  1.0091 0.02% 0.01% 0.03%   1.0042  0.02%        0.04%
+     2-4 vet        Major Courage    False 49.32%                     420  1.0667 2.74% 1.98% 3.53%   1.0574  2.74%        3.18%
+     2-4 vet        Minor Courage    False 19.25%                     294  1.0434 0.58% 0.36% 0.81%   1.0307  0.58%        0.81%
+     2-4 vet     Powerful Assault    False 22.11%                     294  1.0452 0.82% 0.50% 1.15%   1.0382  0.82%        0.97%
+     2-4 vet     Pearlescent Ward    False 17.50%                     103  1.0198 0.33% 0.15% 0.54%   1.0192  0.33%        0.34%
+     2-4 vet         Major Slayer    False  5.67%                     349  1.0784 0.38% 0.18% 0.61%   1.0722  0.38%        0.41%
+     2-4 vet        Minor Berserk    False 58.96%                     384  1.0440 2.14% 1.93% 2.37%   1.0368  2.14%        2.55%
+     2-4 vet          Off Balance    False 12.82%                     686  1.0000 0.45% 0.31% 0.62%   1.0373  0.45%        0.00%
+     2-4 vet        Touch of Z'en    False  7.67%                      45  1.0104 0.23% 0.07% 0.41%   1.0305  0.23%        0.08%

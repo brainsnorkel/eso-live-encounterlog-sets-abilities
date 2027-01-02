@@ -1,0 +1,32 @@
+false: old came on, new on at both                   n=  861 logs= 97 players= 229 x1.0009 [1.0005, 1.0016] equal 29%  middle half 1.000 to 1.012
+both: came on                                        n= 2077 logs=218 players= 569 x1.1032 [1.1002, 1.1064] equal 11%  middle half 1.040 to 1.136
+new: went (as with over without)                     n= 1972 logs=211 players= 480 x1.0897 [1.0866, 1.0917] equal 12%  middle half 1.013 to 1.109
+  new, went, 11.2                                    n=  193 logs= 24 players=  39 x1.1024 [1.0896, 1.1126] equal 8%  middle half 1.038 to 1.119
+  new, went, 11.3                                    n=  367 logs= 58 players= 133 x1.0916 [1.0639, 1.0960] equal 10%  middle half 1.003 to 1.109
+  new, went, 12.0                                    n=  963 logs= 84 players= 206 x1.0889 [1.0852, 1.0915] equal 11%  middle half 1.020 to 1.108
+  new, went, 12.1                                    n=  449 logs= 45 players= 102 x1.0856 [1.0593, 1.0906] equal 15%  middle half 1.000 to 1.106
+new: came on                                         n= 2137 logs=220 players= 577 x1.1032 [1.1001, 1.1064] equal 11%  middle half 1.040 to 1.136
+  new, came on, 11.2                                 n=  224 logs= 26 players=  45 x1.1027 [1.0956, 1.1106] equal 8%  middle half 1.049 to 1.132
+  new, came on, 11.3                                 n=  410 logs= 53 players= 164 x1.1014 [1.0959, 1.1084] equal 11%  middle half 1.022 to 1.126
+  new, came on, 12.0                                 n= 1053 logs= 87 players= 239 x1.1033 [1.0974, 1.1071] equal 11%  middle half 1.041 to 1.136
+  new, came on, 12.1                                 n=  450 logs= 54 players= 129 x1.1053 [1.0977, 1.1108] equal 14%  middle half 1.040 to 1.144
+  false, large                                       n=  843 logs= 92 players= 222 x1.0009 [1.0007, 1.0017] equal 29%  middle half 1.000 to 1.012
+  both, large                                        n= 1737 logs=158 players= 497 x1.1011 [1.0979, 1.1043] equal 12%  middle half 1.035 to 1.126
+  false, small                                       n=   18 logs=  5 players=   7 x1.0000 [1.0000, 1.0008] equal 33%  middle half 1.000 to 1.002
+  both, small                                        n=  200 logs= 48 players=  59 x1.1113 [1.0980, 1.1229] equal 10%  middle half 1.059 to 1.170
+  false, 11.2                                        n=   74 logs= 19 players=  29 x1.0014 [1.0008, 1.0222] equal 20%  middle half 1.000 to 1.021
+  both, 11.2                                         n=  195 logs= 26 players=  44 x1.1019 [1.0957, 1.1076] equal 9%  middle half 1.049 to 1.120
+  false, 11.3                                        n=  340 logs= 45 players= 123 x1.0008 [1.0000, 1.0011] equal 36%  middle half 1.000 to 1.010
+  both, 11.3                                         n=  405 logs= 53 players= 162 x1.1015 [1.0959, 1.1090] equal 11%  middle half 1.025 to 1.126
+  false, 12.0                                        n=  439 logs= 27 players=  71 x1.0010 [1.0002, 1.0021] equal 25%  middle half 1.000 to 1.011
+  both, 12.0                                         n= 1031 logs= 86 players= 236 x1.1036 [1.0977, 1.1077] equal 11%  middle half 1.043 to 1.135
+  false, 12.1                                        n=8
+  both, 12.1                                         n=  446 logs= 53 players= 127 x1.1053 [1.0978, 1.1108] equal 14%  middle half 1.039 to 1.144
+  false, on through a death, all                     n=  481 logs= 72 players= 138 x1.0009 [1.0005, 1.0018] equal 31%  middle half 1.000 to 1.012
+  false, on since a build line, all                  n=  380 logs= 54 players=  93 x1.0009 [1.0004, 1.0016] equal 27%  middle half 1.000 to 1.011
+  false, on through a death, large                   n=  481 logs= 72 players= 138 x1.0009 [1.0005, 1.0018] equal 31%  middle half 1.000 to 1.012
+  false, on since a build line, large                n=  362 logs= 49 players=  86 x1.0010 [1.0004, 1.0017] equal 27%  middle half 1.000 to 1.012
+  false, on through a death, small                   n=0
+  false, on since a build line, small                n=   18 logs=  5 players=   7 x1.0000 [1.0000, 1.0008] equal 33%  middle half 1.000 to 1.002
+  small, build line, target may change               n=   58 logs=  6 players=   8 x1.0065 [0.9896, 1.0321] equal 12%  middle half 0.992 to 1.036
+  small, both, target may change                     n=  739 logs= 66 players=  94 x1.1232 [1.1090, 1.1390] equal 8%  middle half 1.053 to 1.217

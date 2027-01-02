@@ -1,0 +1,12 @@
+9615027 counted large-group hits
+  0-10 s after the start or a 5 s gap: 35.0% of hits; Minor standing on 88.2%; critical share with Minor 53.1%, without 41.2%
+  10-20 s after the start or a 5 s gap: 21.7% of hits; Minor standing on 91.8%; critical share with Minor 53.8%, without 43.2%
+  20-40 s after the start or a 5 s gap: 21.2% of hits; Minor standing on 91.7%; critical share with Minor 54.2%, without 42.9%
+  40- s after the start or a 5 s gap: 22.2% of hits; Minor standing on 91.2%; critical share with Minor 55.1%, without 41.7%
+  all hits (critrate.py's figure)                                 +7.16 [ +6.82,  +7.52]  strata  69563 logs 213 hits with  1649999 without   355643
+  leaving out the first 10 s after the start or a gap             +6.12 [ +5.70,  +6.53]  strata  25574 logs 200 hits with   672843 without   182976
+      floor (8 effects) with the same cut: mean +0.36, max +0.83
+  leaving out the first 20 s after the start or a gap             +6.11 [ +5.65,  +6.56]  strata  18619 logs 188 hits with   437818 without   134901
+      floor (8 effects) with the same cut: mean +0.42, max +0.87
+  leaving out the first 40 s after the start or a gap             +5.95 [ +5.06,  +6.65]  strata  10296 logs 174 hits with   220500 without    65731
+      floor (8 effects) with the same cut: mean +0.44, max +0.75

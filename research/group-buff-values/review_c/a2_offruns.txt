@@ -1,0 +1,49 @@
+10622257 large-group player hits
+
+=== Minor Brutality flipped (sister Minor Sorcery), large groups: 11311 pairs, off hit found and off: 100.0%
+  all: stands n=5007: off-run inner median 7.1 s, outer p25/50/75 3.5/10.8/29.9 s, outer under 2 s 6% | absent n=6304: off-run inner median 6.4 s, outer p25/50/75 4.9/13.9/34.7 s, outer under 2 s 3%
+  eso.live.11.2: stands n=1037: off-run inner median 7.8 s, outer p25/50/75 3.8/8.0/20.2 s, outer under 2 s 7% | absent n=926: off-run inner median 8.0 s, outer p25/50/75 4.0/10.0/18.6 s, outer under 2 s 4%
+  eso.live.11.3: stands n=1924: off-run inner median 7.2 s, outer p25/50/75 3.8/16.1/32.3 s, outer under 2 s 5% | absent n=716: off-run inner median 7.3 s, outer p25/50/75 5.5/15.2/30.4 s, outer under 2 s 5%
+  eso.live.12.0: stands n=2046: off-run inner median 6.6 s, outer p25/50/75 3.3/8.2/30.4 s, outer under 2 s 7% | absent n=1137: off-run inner median 5.5 s, outer p25/50/75 4.0/9.1/22.8 s, outer under 2 s 4%
+  eso.live.12.1: stands n=0 | absent n=3525: off-run inner median 6.2 s, outer p25/50/75 5.8/25.7/47.1 s, outer under 2 s 2%
+    stands, outer off-run 0-2 s: n=323 median x1.0000 no-change 0.33
+    stands, outer off-run 2-10 s: n=1276 median x1.0000 no-change 0.37
+    stands, outer off-run 10- s: n=1711 median x1.0000 no-change 0.45
+    absent, outer off-run 0-2 s: n=210 median x1.0480 no-change 0.08
+    absent, outer off-run 2-10 s: n=1297 median x1.0486 no-change 0.11
+    absent, outer off-run 10- s: n=2115 median x1.0501 no-change 0.12
+
+=== Minor Sorcery flipped (sister Minor Brutality), large groups: 10131 pairs, off hit found and off: 100.0%
+  all: stands n=6377: off-run inner median 6.9 s, outer p25/50/75 4.1/8.0/17.6 s, outer under 2 s 7% | absent n=3754: off-run inner median 6.5 s, outer p25/50/75 3.7/8.1/21.7 s, outer under 2 s 5%
+  eso.live.11.2: stands n=1513: off-run inner median 7.7 s, outer p25/50/75 4.6/9.0/21.4 s, outer under 2 s 4% | absent n=507: off-run inner median 8.4 s, outer p25/50/75 2.7/7.3/22.2 s, outer under 2 s 4%
+  eso.live.11.3: stands n=2666: off-run inner median 6.3 s, outer p25/50/75 4.0/7.6/13.6 s, outer under 2 s 8% | absent n=1900: off-run inner median 5.7 s, outer p25/50/75 3.3/7.4/16.2 s, outer under 2 s 7%
+  eso.live.12.0: stands n=2198: off-run inner median 7.2 s, outer p25/50/75 4.0/8.2/23.8 s, outer under 2 s 7% | absent n=1347: off-run inner median 7.0 s, outer p25/50/75 4.9/9.6/27.4 s, outer under 2 s 4%
+    stands, outer off-run 0-2 s: n=427 median x1.0000 no-change 0.35
+    stands, outer off-run 2-10 s: n=2573 median x1.0000 no-change 0.38
+    stands, outer off-run 10- s: n=2114 median x1.0000 no-change 0.38
+    absent, outer off-run 0-2 s: n=204 median x1.0501 no-change 0.08
+    absent, outer off-run 2-10 s: n=1374 median x1.0501 no-change 0.08
+    absent, outer off-run 10- s: n=1223 median x1.0495 no-change 0.09
+
+=== Major Brutality flipped (sister Major Sorcery), large groups: 951 pairs, off hit found and off: 100.0%
+  all: stands n=216: off-run inner median 6.6 s, outer p25/50/75 5.2/7.9/14.8 s, outer under 2 s 6% | absent n=735: off-run inner median 6.0 s, outer p25/50/75 3.0/6.4/16.9 s, outer under 2 s 11%
+  eso.live.11.2: stands n=95: off-run inner median 6.9 s, outer p25/50/75 5.5/8.5/13.3 s, outer under 2 s 5% | absent n=24: off-run inner median 5.1 s, outer p25/50/75 1.6/1.9/5.4 s, outer under 2 s 25%
+  eso.live.11.3: stands n=58: off-run inner median 6.3 s, outer p25/50/75 5.7/7.1/12.8 s, outer under 2 s 9% | absent n=21: off-run inner median 21.8 s, outer p25/50/75 21.9/31.4/36.9 s, outer under 2 s 5%
+  eso.live.12.0: stands n=63: off-run inner median 7.7 s, outer p25/50/75 4.4/6.3/32.7 s, outer under 2 s 6% | absent n=71: off-run inner median 20.1 s, outer p25/50/75 12.3/20.6/33.4 s, outer under 2 s 4%
+  eso.live.12.1: stands n=0 | absent n=619: off-run inner median 5.2 s, outer p25/50/75 3.0/6.0/14.2 s, outer under 2 s 12%
+    stands, outer off-run 2-10 s: n=86 median x1.0000 no-change 0.41
+    stands, outer off-run 10- s: n=58 median x1.0000 no-change 0.53
+    absent, outer off-run 0-2 s: n=82 median x1.0915 no-change 0.20
+    absent, outer off-run 2-10 s: n=235 median x1.1001 no-change 0.11
+    absent, outer off-run 10- s: n=195 median x1.0915 no-change 0.18
+
+=== Major Sorcery flipped (sister Major Brutality), large groups: 310 pairs, off hit found and off: 100.0%
+  all: stands n=260: off-run inner median 4.2 s, outer p25/50/75 2.9/4.9/11.0 s, outer under 2 s 17% | absent n=50: off-run inner median 10.7 s, outer p25/50/75 7.9/11.3/21.9 s, outer under 2 s 14%
+  eso.live.11.2: stands n=58: off-run inner median 6.0 s, outer p25/50/75 4.4/5.3/9.3 s, outer under 2 s 12% | absent n=8
+  eso.live.11.3: stands n=88: off-run inner median 3.3 s, outer p25/50/75 3.5/5.2/13.0 s, outer under 2 s 18% | absent n=17: off-run inner median 23.0 s, outer p25/50/75 10.1/16.7/31.0 s, outer under 2 s 0%
+  eso.live.12.0: stands n=113: off-run inner median 4.1 s, outer p25/50/75 2.7/4.7/6.6 s, outer under 2 s 19% | absent n=25: off-run inner median 18.7 s, outer p25/50/75 11.3/15.6/21.9 s, outer under 2 s 0%
+  eso.live.12.1: stands n=1 | absent n=0
+    stands, outer off-run 0-2 s: n=45 median x1.0084 no-change 0.24
+    stands, outer off-run 2-10 s: n=113 median x1.0021 no-change 0.21
+    stands, outer off-run 10- s: n=54 median x1.0000 no-change 0.37
+    absent, outer off-run 10- s: n=27 median x1.0569 no-change 0.07

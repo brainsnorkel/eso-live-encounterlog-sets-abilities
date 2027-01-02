@@ -1,0 +1,23 @@
+logs in cache: 406
+hit rows in cache: 12492447
+hit rows with kind <= 5: 12492447
+fights in table: 8650 ; with dmg > 0: 8565
+fights by version with dmg>0: {'eso.live.11.2': 1082, 'eso.live.11.3': 2167, 'eso.live.12.0': 3448, 'eso.live.12.1': 1868}
+
+== 12 vet trial: fights 3455, with dmg 3429; logs (all fights) 204, logs (fights with dmg) 203; zones 13
+
+== 2-4 vet: fights 2226, with dmg 2204; logs (all fights) 89, logs (fights with dmg) 89; zones 44
+
+== 2-4 normal: fights 1995, with dmg 1986; logs (all fights) 47, logs (fights with dmg) 47; zones 15
+boss fights used 12 vet trial: 1175, logs 189, zones 13, boss dmg 64.45 bn, by version {'eso.live.11.2': 195, 'eso.live.11.3': 357, 'eso.live.12.0': 400, 'eso.live.12.1': 223}
+boss fights used 2-4 vet: 441, logs 86, zones 40, boss dmg 2.67 bn, by version {'eso.live.11.2': 46, 'eso.live.11.3': 32, 'eso.live.12.0': 342, 'eso.live.12.1': 21}
+boss fights used 2-4 normal: 102, logs 36, zones 10, boss dmg 0.37 bn, by version {'eso.live.11.2': 5, 'eso.live.11.3': 16, 'eso.live.12.0': 47, 'eso.live.12.1': 34}
+
+Minor Vulnerability, large, 12.1, clear pairs: 1020 median 1.0515
+  top zone share of pairs: 0.671 median 1.0525 ; next zone share: 0.153
+critical Minor Courage     1.02846  (x-1)/(MC-1) 0.517  log ratio 0.523
+critical Powerful Assault  1.03725  (x-1)/(MC-1) 0.676  log ratio 0.682
+critical Pearlescent Ward  1.02090  (x-1)/(MC-1) 0.380  log ratio 0.386
+normal   Minor Courage     1.03257  (x-1)/(MC-1) 0.536  log ratio 0.544
+normal   Powerful Assault  1.03963  (x-1)/(MC-1) 0.653  log ratio 0.659
+normal   Pearlescent Ward  1.02300  (x-1)/(MC-1) 0.379  log ratio 0.386

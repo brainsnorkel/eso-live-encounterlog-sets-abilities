@@ -1,0 +1,30 @@
+own critical damage, truncation 115 vs 122: median shift -0.0 pts, p10 -1.9, p90 +0.0
+own critical damage, truncation 126.5 vs 122: median shift +0.0 pts, p10 -1.7, p90 +0.8
+
+large groups, group points > 50: 198914 crit/normal pairs, 20.2% at 130+
+  over-cap pairs: 205 abilities; top 5 abilities hold 43.4%; 581 people, top 10 people hold 54.8%
+  abilities with 300+ pairs, share at 130+: p10 0.03 median 0.14 p90 0.85; abilities with >50% over: 10 of 68
+  pid share of 'cap 155' people: 76
+  by version:
+                   n      over         med
+version                                   
+eso.live.11.2  10850  0.080461  124.821869
+eso.live.11.3  20485  0.083573  124.998543
+eso.live.12.0  99207  0.202869  124.998856
+eso.live.12.1  68372  0.256962  125.000931
+
+== crit model: observed vs predicted factor, single-flip pairs on critical hits, large groups ==
+       effect     n  obs_med  pred_med  obs_mean_w  pred_mean  med_err  mad_err  obs_pred0  n_pred0
+Fated Fortune  7447   1.0646    1.0604      1.0890     1.0527   0.0034   0.0339     1.0585      673
+Lucent Echoes  2701   1.0534    1.0562      1.0435     1.0531  -0.0014   0.0117     1.0000      136
+Major Brittle  7594   1.0484    1.0766      1.0506     1.0614  -0.0013   0.0182     1.0016     1469
+  Major Force  6856   1.0607    1.0924      1.0586     1.0729  -0.0041   0.0189     1.0000      812
+Minor Brittle 23063   1.0467    1.0488      1.0383     1.0421  -0.0006   0.0110     1.0000     2802
+  Minor Force  5325   1.0308    1.0481      1.0306     1.0390  -0.0036   0.0272     1.0042      917
+
+  by other group crit points standing (all crit effects pooled): observed vs predicted median factor
+   others (-1,10]  n=  4356  obs 1.0620  pred 1.0617
+   others (10,25]  n= 17991  obs 1.0541  pred 1.0543
+   others (25,40]  n= 12204  obs 1.0495  pred 1.0500
+   others (40,55]  n= 15467  obs 1.0208  pred 1.0444
+   others (55,200]  n=  3464  obs 1.0024  pred 1.0000

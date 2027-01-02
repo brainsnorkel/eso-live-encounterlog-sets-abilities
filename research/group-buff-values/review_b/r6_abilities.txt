@@ -1,0 +1,26 @@
+12 vet trial boss hits: 5588028; damage from hits that can pair: 67.6%; from pet hits (never paired): 2.9%
+  share of damage from hits with no same-ability hit within 4 s: 32.4%
+
+Major Courage: pooled median 1.0570 -> gain 0.0539; abilities with 20+ pairs: 106, their factors p10 1.0000 p50 1.0571 p90 1.0818
+   damage with it standing (player hits): from abilities with a factor 74.3%; damage-weighted gain over those abilities 0.0469 (pooled 0.0539, ratio 0.87)
+   abilities with factor under 1.01: 28, holding 11.2% of the damage it stood on
+   gap<=1s: n=11970 ticks share 0.54; tick median 1.0597; direct median 1.0585; abilities 159; share in abilities with factor<1.01: 0.05
+   gap>2s: n=4324 ticks share 0.79; tick median 1.0366; direct median 1.0519; abilities 211; share in abilities with factor<1.01: 0.34
+
+Major Slayer: pooled median 1.0722 -> gain 0.0673; abilities with 20+ pairs: 104, their factors p10 1.0617 p50 1.0740 p90 1.0885
+   damage with it standing (player hits): from abilities with a factor 72.8%; damage-weighted gain over those abilities 0.0657 (pooled 0.0673, ratio 0.98)
+   abilities with factor under 1.01: 1, holding 0.1% of the damage it stood on
+
+Major Breach: pooled median 1.1468 -> gain 0.1280; abilities with 20+ pairs: 65, their factors p10 1.1384 p50 1.1471 p90 1.1652
+   damage with it standing (player hits): from abilities with a factor 59.8%; damage-weighted gain over those abilities 0.1285 (pooled 0.1280, ratio 1.00)
+
+Major Force (critical hits): pooled median 1.0607 -> gain 0.0572; abilities with 20+ pairs: 55, their factors p10 1.0165 p50 1.0643 p90 1.1013
+   damage with it standing (player hits): from abilities with a factor 64.5%; damage-weighted gain over those abilities 0.0486 (pooled 0.0572, ratio 0.85)
+   abilities with factor under 1.01: 4, holding 2.0% of the damage it stood on
+
+Minor Berserk: pooled median 1.0374 -> gain 0.0360; abilities with 20+ pairs: 98, their factors p10 1.0224 p50 1.0373 p90 1.0462
+   damage with it standing (player hits): from abilities with a factor 69.7%; damage-weighted gain over those abilities 0.0335 (pooled 0.0360, ratio 0.93)
+   abilities with factor under 1.01: 8, holding 3.4% of the damage it stood on
+
+Major Vulnerability: pooled median 1.0951 -> gain 0.0869; abilities with 20+ pairs: 108, their factors p10 1.0911 p50 1.0952 p90 1.1038
+   damage with it standing (player hits): from abilities with a factor 72.5%; damage-weighted gain over those abilities 0.0879 (pooled 0.0869, ratio 1.01)

@@ -1,0 +1,240 @@
+
+== 12 vet trial, boss hits, fights of 30 s or more: 1175 fights ==
+                           effect       on  fights_with reach reach_crit median_reach
+                     Minor Breach   target         1175 97.5%      72.0%        98.9%
+                          Burning   target         1175 95.7%      70.8%        97.7%
+                     Major Breach   target         1163 93.3%      68.9%        97.8%
+                  Major Brutality attacker         1175 92.8%      69.0%        96.9%
+                         Sundered   target         1174 92.0%      68.0%        93.2%
+                      Abyssal Ink   target         1148 91.2%      67.4%        97.1%
+                      Overcharged   target         1174 89.8%      66.5%        91.7%
+              Minor Vulnerability   target         1148 89.1%      65.6%        95.3%
+                   Minor Savagery attacker         1080 87.6%      65.5%        99.5%
+                     Minor Slayer attacker         1175 85.6%      64.4%        88.0%
+                         Poisoned   target         1172 84.0%      62.2%        86.3%
+                    Lucent Echoes attacker          989 78.7%      58.2%        98.8%
+                    Major Courage attacker         1070 78.6%      58.3%        85.0%
+                       Concussion   target         1139 77.7%      57.1%        81.5%
+                    Minor Berserk attacker         1175 77.6%      57.8%        80.2%
+                 Pearlescent Ward attacker          893 73.3%      53.9%        97.4%
+                     Hemorrhaging   target         1136 69.5%      50.9%        74.4%
+                          Crusher   target         1018 68.1%      50.6%        72.6%
+                    Minor Brittle   target         1070 65.0%      47.9%        63.5%
+                  Minor Brutality attacker          902 64.6%      47.6%        85.7%
+                   Major Savagery attacker         1164 64.2%      48.3%        66.5%
+                  Traumatic Burns   target          847 59.6%      44.0%        76.0%
+                         Diseased   target         1060 58.1%      42.7%        49.8%
+                        Exploiter attacker         1160 58.1%      44.0%        55.5%
+                      Major Force attacker         1010 57.3%      42.2%        51.8%
+                 Merciless Charge attacker         1149 54.6%      42.4%        54.4%
+                   Major Prophecy attacker          954 52.0%      39.6%        62.0%
+                      Minor Force attacker         1112 51.3%      38.3%        47.3%
+                    Major Sorcery attacker          894 51.1%      37.8%        57.5%
+                    Minor Courage attacker         1024 51.0%      37.4%        49.4%
+                    Minor Sorcery attacker          703 50.2%      37.6%        62.9%
+                    Fated Fortune attacker         1121 49.7%      38.0%        53.4%
+              Major Vulnerability   target          892 46.9%      34.8%        42.1%
+                     Major Slayer attacker          884 41.3%      30.6%        38.0%
+                  Aggressive Horn attacker          710 38.1%      28.3%        27.4%
+                 Powerful Assault attacker          741 37.6%      27.8%        34.1%
+               Calculated Defense attacker          373 32.6%      23.2%         0.0%
+                    Major Brittle   target          437 31.1%      22.5%         0.0%
+                    Major Berserk attacker          690 31.0%      22.5%        15.3%
+                  Mark of Hircine   target          598 30.7%      22.9%        11.7%
+                      Off Balance   target         1116 30.1%      22.2%        31.3%
+                 Bright Harbinger attacker          331 28.4%      20.3%         0.0%
+                   Minor Prophecy attacker          347 24.8%      17.9%         0.0%
+                    Touch of Z'en   target          270 23.4%      17.3%         0.0%
+            Incapacitating Strike   target          611 22.8%      17.5%        11.9%
+                          Chilled   target          223 21.3%      15.3%         0.0%
+                   Roar of Alkosh   target          260 20.7%      15.3%         0.0%
+                       Heat Shock   target          353 20.6%      15.3%         0.0%
+                   Magical Banner attacker          430 19.4%      14.1%         0.0%
+                     Runic Sunder   target          291 18.9%      14.5%         0.0%
+                 Shattering Knife   target          217 17.1%      12.6%         0.0%
+                    Seething Fury attacker          553 16.1%      12.5%         7.9%
+                          Empower attacker          646 15.4%      11.4%        12.5%
+                      Tremorscale   target          235 12.9%       9.4%         0.0%
+                Standard of Might attacker          342 11.9%       8.8%         0.0%
+                    Aura of Pride attacker          168  9.7%       7.2%         0.0%
+                     Exploitation attacker          140  9.0%       6.4%         0.0%
+               Resonating Glyphic attacker          149  7.5%       5.4%         0.0%
+                   Crystal Weapon   target          195  6.3%       4.5%         0.0%
+              Crimson Oath's Rive   target          122  6.0%       4.3%         0.0%
+                 Engulfing Flames   target           90  4.9%       3.8%         0.0%
+                   Chilling Knife   target           59  3.6%       2.7%         0.0%
+                          Stagger   target           50  2.4%       1.9%         0.1%
+                  Bound Armaments attacker           94  2.0%       1.4%         0.0%
+                Shattering Banner attacker           36  1.6%       1.2%         0.0%
+         Way of Martial Knowledge   target           23  1.0%       0.8%         0.0%
+         Behemoth's Vulnerability   target           27  0.9%       0.7%         0.0%
+                     Bloody Knife   target           16  0.8%       0.6%         0.0%
+                   Flame Weakness   target            8  0.7%       0.6%         0.0%
+                   Frost Weakness   target            8  0.7%       0.5%         0.0%
+                   Shock Weakness   target            8  0.5%       0.4%         0.0%
+                 Molten Armaments attacker           21  0.5%       0.3%         0.0%
+                   Venomous Knife   target            8  0.4%       0.3%         0.0%
+Caster-less buffs (120015 family) attacker           12  0.2%       0.1%         0.0%
+                Sul-Xan's Torment attacker            4  0.2%       0.1%         0.0%
+                   Kinras's Wrath attacker            5  0.1%       0.1%         0.0%
+                    Burning Heart attacker            5  0.1%       0.1%         0.0%
+
+== 2-4 vet, boss hits, fights of 30 s or more: 441 fights ==
+                           effect       on  fights_with reach reach_crit median_reach
+                     Minor Breach   target          440 89.6%      62.8%        93.3%
+                     Major Breach   target          431 87.4%      61.1%        92.9%
+                      Abyssal Ink   target          422 84.2%      59.4%        90.2%
+                  Major Brutality attacker          440 83.3%      60.0%        91.4%
+                     Minor Slayer attacker          440 80.5%      59.5%        91.3%
+                   Minor Savagery attacker          347 76.6%      55.1%        98.8%
+                          Burning   target          434 74.5%      52.4%        78.7%
+                      Overcharged   target          438 67.1%      47.7%        67.7%
+                    Fated Fortune attacker          426 61.6%      45.1%        64.5%
+                         Sundered   target          436 60.4%      42.7%        60.7%
+                    Minor Berserk attacker          417 59.0%      42.9%        63.2%
+                   Major Savagery attacker          410 58.4%      43.0%        62.7%
+                    Minor Sorcery attacker          303 58.2%      41.7%        74.4%
+                          Crusher   target          368 57.0%      40.0%        63.8%
+                    Lucent Echoes attacker          255 55.7%      38.6%        96.5%
+                         Poisoned   target          404 51.1%      36.1%        50.2%
+              Minor Vulnerability   target          362 50.5%      35.3%        57.6%
+                    Major Courage attacker          261 49.3%      34.4%        55.1%
+                   Major Prophecy attacker          359 48.0%      35.1%        49.8%
+                       Concussion   target          349 43.6%      30.2%        50.6%
+                 Merciless Charge attacker          320 37.4%      28.2%        40.1%
+                  Minor Brutality attacker          181 36.7%      25.7%         0.0%
+                    Major Sorcery attacker          229 32.4%      23.1%        15.0%
+                    Minor Brittle   target          300 32.0%      22.5%        27.0%
+                          Empower attacker          334 31.1%      24.2%        30.0%
+              Major Vulnerability   target          266 27.4%      19.3%        20.5%
+                      Minor Force attacker          253 26.8%      19.5%        17.9%
+                     Hemorrhaging   target          264 22.7%      15.9%        16.8%
+                 Powerful Assault attacker          152 21.8%      14.8%         0.0%
+                    Minor Courage attacker          208 21.4%      14.8%         2.5%
+                        Exploiter attacker          204 19.1%      14.0%         1.4%
+                 Pearlescent Ward attacker           80 17.5%      11.9%         0.0%
+                         Diseased   target          221 17.4%      12.4%        10.2%
+                  Traumatic Burns   target          130 16.0%      11.2%         0.0%
+                     Runic Sunder   target           79 15.8%      11.3%         0.0%
+                  Aggressive Horn attacker          113 13.1%       9.4%         0.0%
+                      Major Force attacker          155 13.1%       9.4%         0.0%
+                      Off Balance   target          186 12.8%       9.1%         0.0%
+                 Bright Harbinger attacker           59 10.6%       7.2%         0.0%
+                    Touch of Z'en   target           45  7.7%       5.2%         0.0%
+              Crimson Oath's Rive   target           35  7.7%       5.2%         0.0%
+                    Seething Fury attacker           79  6.9%       5.0%         0.0%
+                    Major Berserk attacker           75  6.9%       4.7%         0.0%
+                   Minor Prophecy attacker           40  6.6%       4.5%         0.0%
+                   Magical Banner attacker           41  6.4%       4.7%         0.0%
+                      Tremorscale   target           37  5.9%       4.3%         0.0%
+                     Major Slayer attacker           50  5.7%       4.1%         0.0%
+            Incapacitating Strike   target           67  5.5%       4.1%         0.0%
+                    Major Brittle   target           36  3.5%       2.4%         0.0%
+               Calculated Defense attacker           19  3.3%       2.2%         0.0%
+                  Mark of Hircine   target           29  3.2%       2.2%         0.0%
+                 Shattering Knife   target           21  2.6%       1.8%         0.0%
+                          Chilled   target           17  2.6%       1.9%         0.0%
+                Standard of Might attacker           27  2.2%       1.5%         0.0%
+                  Bound Armaments attacker           34  2.2%       1.5%         0.0%
+                       Heat Shock   target            9  1.8%       1.3%         0.0%
+                          Stagger   target            5  1.2%       1.0%         0.0%
+                     Bloody Knife   target            6  1.1%       0.8%         0.0%
+                     Exploitation attacker            8  1.0%       0.7%         0.0%
+                    Aura of Pride attacker            8  0.8%       0.6%         0.0%
+                   Roar of Alkosh   target            4  0.7%       0.4%         0.0%
+                Sul-Xan's Torment attacker           13  0.6%       0.4%         0.0%
+               Resonating Glyphic attacker            3  0.3%       0.2%         0.0%
+                   Kinras's Wrath attacker            3  0.1%       0.1%         0.0%
+                    Burning Heart attacker            3  0.1%       0.0%         0.0%
+                 Molten Armaments attacker            0  0.0%       0.0%         0.0%
+                   Crystal Weapon   target            1  0.0%       0.0%         0.0%
+                   Venomous Knife   target            0  0.0%       0.0%         0.0%
+                   Chilling Knife   target            0  0.0%       0.0%         0.0%
+                   Shock Weakness   target            0  0.0%       0.0%         0.0%
+                Shattering Banner attacker            0  0.0%       0.0%         0.0%
+         Behemoth's Vulnerability   target            0  0.0%       0.0%         0.0%
+Caster-less buffs (120015 family) attacker            0  0.0%       0.0%         0.0%
+                   Frost Weakness   target            0  0.0%       0.0%         0.0%
+                   Flame Weakness   target            0  0.0%       0.0%         0.0%
+                 Engulfing Flames   target            0  0.0%       0.0%         0.0%
+         Way of Martial Knowledge   target            0  0.0%       0.0%         0.0%
+
+== 2-4 normal, boss hits, fights of 30 s or more: 102 fights ==
+                           effect       on  fights_with reach reach_crit median_reach
+                  Major Brutality attacker          102 86.8%      53.3%        95.4%
+                     Minor Breach   target          102 77.9%      47.4%        79.8%
+                     Minor Slayer attacker          100 72.4%      46.8%        80.0%
+                          Burning   target           98 70.4%      42.5%        73.7%
+                   Major Savagery attacker          100 66.5%      44.4%        76.5%
+                     Major Breach   target           70 64.8%      37.4%        84.8%
+                   Minor Savagery attacker           63 55.7%      38.9%        87.8%
+              Minor Vulnerability   target           86 55.4%      32.1%        58.8%
+                     Hemorrhaging   target           87 53.7%      32.1%        55.8%
+                       Concussion   target           83 51.6%      29.9%        55.5%
+                         Sundered   target           98 50.3%      32.0%        55.5%
+                    Minor Brittle   target           66 50.2%      28.5%        47.3%
+                   Major Prophecy attacker           66 45.8%      32.0%        48.0%
+                    Minor Berserk attacker           83 43.2%      28.7%        39.8%
+                    Major Sorcery attacker           60 40.9%      26.6%        36.2%
+                      Minor Force attacker           70 38.5%      27.0%        45.7%
+                      Abyssal Ink   target           54 37.8%      24.0%        35.1%
+                         Poisoned   target           81 37.7%      22.3%        35.0%
+                      Overcharged   target           82 36.9%      22.5%        37.3%
+                    Fated Fortune attacker           57 33.0%      21.7%        17.1%
+                          Chilled   target           33 22.8%      12.0%         0.0%
+                         Diseased   target           60 21.8%      14.0%        16.8%
+                    Major Courage attacker           31 21.6%      13.8%         0.0%
+                        Exploiter attacker           34 18.4%      12.6%         0.0%
+                    Minor Courage attacker           44 15.4%      11.4%         0.0%
+                 Merciless Charge attacker           30 14.1%      10.6%         0.0%
+                  Minor Brutality attacker           17 14.1%       7.6%         0.0%
+                          Crusher   target           24 13.8%       7.7%         0.0%
+            Incapacitating Strike   target           29 11.2%       8.0%         0.0%
+                      Off Balance   target           34 10.4%       6.6%         0.0%
+                          Empower attacker           29 10.3%       7.5%         0.0%
+                    Major Berserk attacker           22  9.9%       5.9%         0.0%
+                  Traumatic Burns   target           18  8.4%       4.8%         0.0%
+                    Lucent Echoes attacker            8  6.3%       3.4%         0.0%
+                    Minor Sorcery attacker            8  6.2%       4.7%         0.0%
+              Major Vulnerability   target           11  5.4%       2.9%         0.0%
+                 Pearlescent Ward attacker            3  4.8%       2.3%         0.0%
+                       Heat Shock   target            4  3.8%       1.8%         0.0%
+                  Aggressive Horn attacker            8  3.7%       2.3%         0.0%
+                    Major Brittle   target            3  3.4%       1.9%         0.0%
+              Crimson Oath's Rive   target            3  3.3%       1.6%         0.0%
+                 Powerful Assault attacker            6  3.3%       1.8%         0.0%
+                      Major Force attacker           11  3.2%       2.0%         0.0%
+                    Seething Fury attacker            7  3.1%       2.3%         0.0%
+                     Exploitation attacker            5  2.9%       1.5%         0.0%
+               Calculated Defense attacker            5  2.8%       1.5%         0.0%
+                   Roar of Alkosh   target            2  1.3%       0.8%         0.0%
+                   Crystal Weapon   target            2  0.8%       0.4%         0.0%
+                Standard of Might attacker            2  0.7%       0.3%         0.0%
+                 Bright Harbinger attacker            2  0.5%       0.3%         0.0%
+                Sul-Xan's Torment attacker            2  0.4%       0.3%         0.0%
+                    Aura of Pride attacker            1  0.2%       0.0%         0.0%
+                 Molten Armaments attacker            0  0.1%       0.0%         0.0%
+                          Stagger   target            0  0.1%       0.0%         0.0%
+                     Runic Sunder   target            0  0.0%       0.0%         0.0%
+                   Venomous Knife   target            0  0.0%       0.0%         0.0%
+                    Touch of Z'en   target            0  0.0%       0.0%         0.0%
+                Shattering Banner attacker            0  0.0%       0.0%         0.0%
+                   Shock Weakness   target            0  0.0%       0.0%         0.0%
+                      Tremorscale   target            0  0.0%       0.0%         0.0%
+                 Shattering Knife   target            0  0.0%       0.0%         0.0%
+                     Bloody Knife   target            0  0.0%       0.0%         0.0%
+               Resonating Glyphic attacker            0  0.0%       0.0%         0.0%
+                 Engulfing Flames   target            0  0.0%       0.0%         0.0%
+         Behemoth's Vulnerability   target            0  0.0%       0.0%         0.0%
+                   Kinras's Wrath attacker            0  0.0%       0.0%         0.0%
+                  Bound Armaments attacker            0  0.0%       0.0%         0.0%
+                   Minor Prophecy attacker            0  0.0%       0.0%         0.0%
+                   Flame Weakness   target            0  0.0%       0.0%         0.0%
+                    Burning Heart attacker            0  0.0%       0.0%         0.0%
+Caster-less buffs (120015 family) attacker            0  0.0%       0.0%         0.0%
+                   Frost Weakness   target            0  0.0%       0.0%         0.0%
+                  Mark of Hircine   target            0  0.0%       0.0%         0.0%
+                     Major Slayer attacker            0  0.0%       0.0%         0.0%
+                   Chilling Knife   target            0  0.0%       0.0%         0.0%
+                   Magical Banner attacker            0  0.0%       0.0%         0.0%
+         Way of Martial Knowledge   target            0  0.0%       0.0%         0.0%

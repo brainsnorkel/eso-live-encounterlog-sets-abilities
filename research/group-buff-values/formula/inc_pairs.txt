@@ -1,0 +1,184 @@
+236019 pairs from 392 logs
+null pairs (nothing followed changed): 147509; median 1.0000; equal hits 56%; within 1% 57%; shield-involved share 38%
+   PHYSICAL  n=  29060 equal 50% within 1% 51%
+   MAGIC     n=  23150 equal 45% within 1% 47%
+   FIRE      n=  25070 equal 63% within 1% 64%
+   COLD      n=  12982 equal 68% within 1% 69%
+   SHOCK     n=  13948 equal 56% within 1% 57%
+   POISON    n=   9617 equal 64% within 1% 65%
+   DISEASE   n=  17813 equal 73% within 1% 73%
+   BLEED     n=   4245 equal 73% within 1% 74%
+   OBLIVION  n=   9775 equal 30% within 1% 32%
+   GENERIC   n=   1839 equal 0% within 1% 0%
+
+== one-effect pairs, all damage types ==
+ on the player:
+  Major Protection                                           n=  1404 people=  483  median 0.9000  middle half 0.8899-0.9144  p10-p90 0.8143-0.9973  within 0.15% of median 45%
+  Minor Protection                                           n=  1994 people=  652  median 0.9499  middle half 0.9133-0.9505  p10-p90 0.8645-1.0062  within 0.15% of median 44%
+  Major Resolve                                              n=  2677 people=  977  median 0.8922  middle half 0.8611-1.0000  p10-p90 0.8161-1.0356  within 0.15% of median 2%
+  Minor Resolve                                              n=  1970 people=  746  median 0.9443  middle half 0.9291-1.0000  p10-p90 0.8713-1.0346  within 0.15% of median 8%
+  Major Evasion                                              n=   606 people=  343  median 0.8607  middle half 0.8000-1.0000  p10-p90 0.7718-1.0000  within 0.15% of median 0%
+  Minor Evasion                                              n=  1110 people=  444  median 0.9236  middle half 0.9022-1.0000  p10-p90 0.8720-1.0401  within 0.15% of median 2%
+  Major Vulnerability                                        n=     0
+  Minor Vulnerability                                        n=     5
+  Major Brittle                                              n=     0
+  Minor Brittle                                              n=     0
+  Major Breach                                               n=     3
+  Minor Breach                                               n=     0
+  (placebo) Major Courage                                    n=  4220 people= 1256  median 1.0000  middle half 0.9787-1.0000  p10-p90 0.9048-1.0587  within 0.15% of median 56%
+  (placebo) Major Brutality                                  n=   229 people=  121  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9532-1.0528  within 0.15% of median 65%
+  (placebo) Major Sorcery                                    n=    30 people=   24  median 1.0000  middle half 1.0000-1.0121  p10-p90 0.9681-1.2298  within 0.15% of median 47%
+  (placebo) Minor Berserk                                    n=  1926 people=  804  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9278-1.0626  within 0.15% of median 64%
+  (placebo) Major Expedition                                 n=  2207 people=  774  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9166-1.0758  within 0.15% of median 61%
+  (placebo) Minor Expedition                                 n=   357 people=  141  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9769-1.0555  within 0.15% of median 70%
+  (placebo) Major Heroism                                    n=  5566 people=  785  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9154-1.0869  within 0.15% of median 59%
+  (placebo) Minor Heroism                                    n=  3484 people= 1025  median 1.0000  middle half 0.9910-1.0000  p10-p90 0.9020-1.0929  within 0.15% of median 54%
+  (placebo) Major Force                                      n=  1651 people=  845  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9020-1.0910  within 0.15% of median 57%
+  (placebo) Minor Force                                      n=  1556 people=  633  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9162-1.0588  within 0.15% of median 59%
+  (placebo) Minor Savagery                                   n=  1010 people=  549  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9406-1.0530  within 0.15% of median 68%
+  (placebo) Minor Prophecy                                   n=   499 people=  227  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9000-1.0887  within 0.15% of median 55%
+ on the monster:
+  Major Maim                                                 n=   739 people=  427  median 0.9000  middle half 0.8946-0.9515  p10-p90 0.7973-1.0566  within 0.15% of median 23%
+  Minor Maim                                                 n=  1340 people=  659  median 0.9501  middle half 0.9444-0.9751  p10-p90 0.8644-1.0682  within 0.15% of median 36%
+  Major Cowardice                                            n=   373 people=  248  median 0.9532  middle half 0.8846-1.0000  p10-p90 0.7520-1.2262  within 0.15% of median 1%
+  Minor Cowardice                                            n=   258 people=  143  median 0.9605  middle half 0.8493-1.0000  p10-p90 0.6215-1.1887  within 0.15% of median 3%
+  (placebo) Major Breach                                     n=   768 people=  463  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9024-1.0955  within 0.15% of median 59%
+  (placebo) Minor Breach                                     n=  2382 people=  947  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9045-1.1220  within 0.15% of median 55%
+  (placebo) Crusher                                          n=  1199 people=  620  median 1.0000  middle half 0.9782-1.0000  p10-p90 0.8403-1.1111  within 0.15% of median 48%
+  (placebo) Major Vulnerability                              n=   687 people=  447  median 1.0000  middle half 0.9781-1.0000  p10-p90 0.8751-1.1107  within 0.15% of median 48%
+  (placebo) Minor Vulnerability                              n=  1361 people=  714  median 1.0000  middle half 0.9744-1.0101  p10-p90 0.8887-1.1110  within 0.15% of median 47%
+  (placebo) Minor Brittle                                    n=   783 people=  483  median 1.0000  middle half 0.9714-1.0214  p10-p90 0.8704-1.1071  within 0.15% of median 41%
+  (placebo) Off Balance                                      n=  1451 people=  804  median 1.0000  middle half 0.9715-1.0184  p10-p90 0.8318-1.1113  within 0.15% of median 44%
+  (placebo) Touch of Z'en                                    n=   109 people=   90  median 1.0000  middle half 0.9697-1.0000  p10-p90 0.8430-1.0311  within 0.15% of median 60%
+  (placebo) Minor Magickasteal                               n=  3165 people= 1147  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.8955-1.1162  within 0.15% of median 52%
+  (placebo) Minor Lifesteal                                  n=   830 people=  467  median 1.0000  middle half 0.9915-1.0100  p10-p90 0.8890-1.1552  within 0.15% of median 49%
+
+== Protection: one sum, or one bracket each? (no shield on either hit) ==
+  Major Protection, Minor Protection absent                  n=   477 people=  225  median 0.8999  middle half 0.8719-0.9009  p10-p90 0.8125-1.0066  within 0.15% of median 45%
+  Major Protection, Minor Protection standing                n=   259 people=   99  median 0.9002  middle half 0.8994-0.9475  p10-p90 0.8396-1.0082  within 0.15% of median 32%
+  Major Protection, Minor Protection absent, Major Maim on the monster n=    13
+  Major Protection, Minor Protection absent, Minor Maim on the monster n=    79 people=   57  median 0.8999  middle half 0.8638-0.9528  p10-p90 0.6367-1.2171  within 0.15% of median 37%
+  Major Protection, a Vulnerability on the player            n=     0
+     Major Protection, Minor Protection absent, PHYSICAL     n=   164 people=   93  median 0.8999  middle half 0.8990-0.9003  p10-p90 0.8203-0.9563  within 0.15% of median 61%
+     Major Protection, Minor Protection absent, MAGIC        n=   105 people=   79  median 0.9000  middle half 0.8900-0.9003  p10-p90 0.8130-0.9937  within 0.15% of median 51%
+     Major Protection, Minor Protection absent, FIRE         n=    86 people=   70  median 0.9000  middle half 0.8996-0.9005  p10-p90 0.8079-0.9630  within 0.15% of median 55%
+     Major Protection, Minor Protection absent, COLD         n=   225 people=  133  median 0.8999  middle half 0.8478-0.9001  p10-p90 0.8125-0.9284  within 0.15% of median 58%
+     Major Protection, Minor Protection absent, POISON       n=    93 people=   36  median 0.8998  middle half 0.8365-0.9003  p10-p90 0.6124-0.9651  within 0.15% of median 51%
+     Major Protection, Minor Protection absent, DISEASE      n=   149 people=   24  median 0.9001  middle half 0.8779-0.9935  p10-p90 0.8201-1.0100  within 0.15% of median 29%
+   per player (9 with 10+ pairs, Minor Protection absent): p10 0.8706 p25 0.8998 median 0.8999 p75 0.9000 p90 0.9207
+  Minor Protection, Major Protection absent                  n=   930 people=  389  median 0.9500  middle half 0.9302-0.9505  p10-p90 0.8595-1.0000  within 0.15% of median 49%
+  Minor Protection, Major Protection standing                n=   171 people=   99  median 0.9501  middle half 0.9497-1.0000  p10-p90 0.9030-1.0223  within 0.15% of median 51%
+  Minor Protection, Major Protection absent, Major Maim on the monster n=    28 people=   26  median 0.9500  middle half 0.9239-0.9725  p10-p90 0.8186-1.0206  within 0.15% of median 36%
+  Minor Protection, Major Protection absent, Minor Maim on the monster n=   149 people=  101  median 0.9500  middle half 0.9280-0.9880  p10-p90 0.8482-1.0539  within 0.15% of median 36%
+  Minor Protection, a Vulnerability on the player            n=     1
+     Minor Protection, Major Protection absent, PHYSICAL     n=   340 people=  187  median 0.9499  middle half 0.9126-0.9510  p10-p90 0.8599-1.0129  within 0.15% of median 44%
+     Minor Protection, Major Protection absent, MAGIC        n=   216 people=  139  median 0.9500  middle half 0.9185-0.9667  p10-p90 0.8660-1.0327  within 0.15% of median 29%
+     Minor Protection, Major Protection absent, FIRE         n=   156 people=  106  median 0.9500  middle half 0.9394-0.9537  p10-p90 0.8565-1.0243  within 0.15% of median 48%
+     Minor Protection, Major Protection absent, COLD         n=   290 people=  159  median 0.9500  middle half 0.9075-0.9502  p10-p90 0.8757-1.0000  within 0.15% of median 53%
+     Minor Protection, Major Protection absent, SHOCK        n=   134 people=   76  median 0.9499  middle half 0.9487-0.9503  p10-p90 0.8808-1.0404  within 0.15% of median 54%
+     Minor Protection, Major Protection absent, POISON       n=   133 people=   55  median 0.9498  middle half 0.9108-0.9504  p10-p90 0.8186-1.0375  within 0.15% of median 43%
+     Minor Protection, Major Protection absent, DISEASE      n=   294 people=   33  median 0.9498  middle half 0.8851-0.9501  p10-p90 0.8762-0.9985  within 0.15% of median 49%
+     Minor Protection, Major Protection absent, OBLIVION     n=    92 people=   41  median 0.9287  middle half 0.8764-0.9705  p10-p90 0.7921-1.0122  within 0.15% of median 3%
+   per player (30 with 10+ pairs, Major Protection absent): p10 0.8951 p25 0.9396 median 0.9496 p75 0.9500 p90 0.9501
+
+== Maim on the monster: does it sum with the player's Protection? ==
+  Major Maim, Minor Maim absent, no Protection               n=   180 people=  125  median 0.9000  middle half 0.8995-0.9091  p10-p90 0.7950-1.0000  within 0.15% of median 51%
+  Major Maim, Minor Maim absent, Major Protection standing   n=    51 people=   17  median 0.9002  middle half 0.8996-0.9703  p10-p90 0.7598-1.2410  within 0.15% of median 43%
+  Major Maim, Minor Maim standing, no Protection             n=   217 people=  171  median 0.8948  middle half 0.8944-0.9250  p10-p90 0.8056-1.0331  within 0.15% of median 36%
+  Minor Maim, Major Maim absent, no Protection               n=   780 people=  424  median 0.9501  middle half 0.9498-0.9803  p10-p90 0.8655-1.0920  within 0.15% of median 44%
+  Minor Maim, Major Maim absent, Major Protection standing   n=   148 people=   98  median 0.9500  middle half 0.9231-0.9750  p10-p90 0.8548-1.0000  within 0.15% of median 28%
+  Minor Maim, Major Maim standing, no Protection             n=    84 people=   74  median 0.9444  middle half 0.9353-0.9448  p10-p90 0.8437-1.0546  within 0.15% of median 37%
+
+== Resistance: Major and Minor Resolve (+5,948 / +2,974) ==
+  Major Resolve, Minor Resolve absent                        n=  1128 people=  509  median 0.8882  middle half 0.8569-1.0000  p10-p90 0.8171-1.0106  within 0.15% of median 6%
+  Major Resolve, Minor Resolve standing                      n=  1549 people=  707  median 0.9266  middle half 0.8634-1.0000  p10-p90 0.8159-1.0372  within 0.15% of median 0%
+     Major Resolve, Minor Resolve absent, PHYSICAL           n=   256 people=  145  median 0.8774  middle half 0.8515-0.8971  p10-p90 0.8160-1.0000  within 0.15% of median 0%
+     Major Resolve, Minor Resolve absent, MAGIC              n=   125 people=  100  median 0.8879  middle half 0.8557-1.0000  p10-p90 0.8010-1.0655  within 0.15% of median 5%
+     Major Resolve, Minor Resolve absent, FIRE               n=   144 people=  103  median 0.8819  middle half 0.8623-0.9599  p10-p90 0.7800-1.0029  within 0.15% of median 8%
+     Major Resolve, Minor Resolve absent, COLD               n=   242 people=  153  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.9008-1.0466  within 0.15% of median 60%
+     Major Resolve, Minor Resolve absent, SHOCK              n=    90 people=   53  median 0.8534  middle half 0.8275-0.8861  p10-p90 0.8070-1.0000  within 0.15% of median 3%
+     Major Resolve, Minor Resolve absent, POISON             n=   102 people=   46  median 0.8551  middle half 0.8386-0.8916  p10-p90 0.8093-1.0000  within 0.15% of median 4%
+     Major Resolve, Minor Resolve absent, DISEASE            n=   101 people=   24  median 0.8768  middle half 0.8630-0.8869  p10-p90 0.8471-0.9647  within 0.15% of median 28%
+   per player (14 with 10+ pairs, Minor Resolve absent; resisted types): median of medians 0.8575
+     0.78-0.79     0 
+     0.79-0.80     0 
+     0.80-0.81     0 
+     0.81-0.82     1 #
+     0.82-0.83     0 
+     0.83-0.84     1 #
+     0.84-0.85     2 ##
+     0.85-0.86     4 ####
+     0.86-0.87     0 
+     0.87-0.88     3 ###
+     0.88-0.89     0 
+     0.89-0.90     1 #
+     0.90-0.91     0 
+     0.91-0.92     0 
+     0.92-0.93     0 
+     0.93-0.94     0 
+     0.94-0.95     0 
+     0.95-0.96     0 
+     0.96-0.97     0 
+     0.97-0.98     0 
+     0.98-0.99     0 
+     0.99-1.00     2 ##
+     1.00-1.01     0 
+     1.01-1.02     0 
+     K=50000: uncapped players must read 0.808-0.881: inside 79%, above (only possible near the cap) 21%, below (impossible) 0%
+     K=66000: uncapped players must read 0.847-0.910: inside 71%, above (only possible near the cap) 14%, below (impossible) 14%
+  Minor Resolve, Major Resolve absent                        n=   845 people=  306  median 0.9440  middle half 0.9290-1.0000  p10-p90 0.8613-1.0139  within 0.15% of median 17%
+  Minor Resolve, Major Resolve standing                      n=  1125 people=  528  median 0.9748  middle half 0.9298-1.0000  p10-p90 0.8812-1.0406  within 0.15% of median 0%
+     Minor Resolve, Major Resolve absent, PHYSICAL           n=   117 people=   76  median 0.9397  middle half 0.9273-0.9474  p10-p90 0.8412-1.0252  within 0.15% of median 8%
+     Minor Resolve, Major Resolve absent, MAGIC              n=    78 people=   65  median 0.9441  middle half 0.9296-0.9989  p10-p90 0.8624-1.1511  within 0.15% of median 10%
+     Minor Resolve, Major Resolve absent, FIRE               n=    92 people=   67  median 0.9379  middle half 0.9248-0.9441  p10-p90 0.7732-0.9991  within 0.15% of median 10%
+     Minor Resolve, Major Resolve absent, COLD               n=   144 people=   70  median 1.0000  middle half 1.0000-1.0000  p10-p90 0.8815-1.0000  within 0.15% of median 67%
+     Minor Resolve, Major Resolve absent, DISEASE            n=   274 people=   19  median 0.9438  middle half 0.9327-0.9447  p10-p90 0.8867-0.9884  within 0.15% of median 31%
+   per player (17 with 10+ pairs, Major Resolve absent; resisted types): median of medians 0.9389
+     0.78-0.79     0 
+     0.79-0.80     0 
+     0.80-0.81     0 
+     0.81-0.82     0 
+     0.82-0.83     0 
+     0.83-0.84     1 #
+     0.84-0.85     0 
+     0.85-0.86     0 
+     0.86-0.87     0 
+     0.87-0.88     0 
+     0.88-0.89     0 
+     0.89-0.90     0 
+     0.90-0.91     0 
+     0.91-0.92     0 
+     0.92-0.93     4 ####
+     0.93-0.94     4 ####
+     0.94-0.95     6 ######
+     0.95-0.96     0 
+     0.96-0.97     0 
+     0.97-0.98     0 
+     0.98-0.99     0 
+     0.99-1.00     2 ##
+     1.00-1.01     0 
+     1.01-1.02     0 
+
+== Block: a blocked hit against an unblocked one, nothing followed changed ==
+  n=2738 blocked/unblocked: p10 0.150 p25 0.230 median 0.310 p75 0.449 p90 0.490
+  per player (137 with 5+ pairs): share of damage left after blocking
+     0.00-0.05     0 
+     0.05-0.10     0 
+     0.10-0.15    12 ######
+     0.15-0.20    20 ##########
+     0.20-0.25    18 #########
+     0.25-0.30    29 ##############
+     0.30-0.35    14 #######
+     0.35-0.40     8 ####
+     0.40-0.45    13 ######
+     0.45-0.50    18 #########
+     0.50-0.55     4 ##
+     0.55-0.60     0 
+     0.60-0.65     0 
+     0.65-0.70     0 
+     0.70-0.75     0 
+     0.75-0.80     0 
+     0.80-0.85     0 
+     0.85-0.90     0 
+     0.90-0.95     0 
+     0.95-1.00     1 

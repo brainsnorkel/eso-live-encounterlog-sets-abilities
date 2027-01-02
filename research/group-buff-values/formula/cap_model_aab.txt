@@ -1,0 +1,44 @@
+people with own cd: old 1100  as holders (under 152) 92
+holder people: 104  median own cd, old rule: 72.0  holder rule: 97.0  (non-holders' median, old rule: 72.0 )
+
+== 12 vet trial: holders' share of boss damage 11.2%, of critical boss damage 12.1%; critical hits 73.8% of the damage
+  uplift.py (cap 125, own as now)    pool 10.91% (own +5:  9.97%)  at the cap 33.9%  mean bonus on crit dmg 1.127  holders' pool part  1.55%  Minor Savagery or Prophecy  3.70%
+                                     in the fights that had it: pool 10.920%  Minor Savagery or Prophecy  3.874%
+                                     Minor Savagery or Prophecy at the measured 7.16 points  4.439%; at 5.4 and 8.5 points  3.313% and  5.316%
+                                     model column (as fitted / own +5): Major Force 2.707%/2.246%; Minor Force 0.112%/0.099%; Lucent Echoes 2.175%/1.862%; Major Brittle 1.061%/0.814%; Minor Brittle 1.462%/1.213%; Flame Weakness 0.008%/0.007%; Frost Weakness 0.007%/0.006%; Shock Weakness 0.005%/0.004%; Fated Fortune 1.546%/1.331%; Minor Force own 1.074%
+  holders' cap 155, own as now       pool 11.18% (own +5: 10.34%)  at the cap 28.6%  mean bonus on crit dmg 1.136  holders' pool part  1.78%  Minor Savagery or Prophecy  3.71%
+                                     in the fights that had it: pool 11.195%  Minor Savagery or Prophecy  3.889%
+                                     Minor Savagery or Prophecy at the measured 7.16 points  4.456%; at 5.4 and 8.5 points  3.326% and  5.337%
+                                     model column (as fitted / own +5): Major Force 2.946%/2.523%; Minor Force 0.114%/0.101%; Lucent Echoes 2.324%/2.042%; Major Brittle 1.287%/1.071%; Minor Brittle 1.597%/1.374%; Flame Weakness 0.008%/0.007%; Frost Weakness 0.007%/0.006%; Shock Weakness 0.005%/0.004%; Fated Fortune 1.546%/1.331%; Minor Force own 1.195%
+  holders' cap 155, own under 152    pool 10.92% (own +5: 10.04%)  at the cap 31.1%  mean bonus on crit dmg 1.158  holders' pool part  1.56%  Minor Savagery or Prophecy  3.75%
+                                     in the fights that had it: pool 10.936%  Minor Savagery or Prophecy  3.929%
+                                     Minor Savagery or Prophecy at the measured 7.16 points  4.503%; at 5.4 and 8.5 points  3.360% and  5.393%
+                                     model column (as fitted / own +5): Major Force 2.813%/2.344%; Minor Force 0.112%/0.098%; Lucent Echoes 2.230%/1.927%; Major Brittle 1.173%/0.916%; Minor Brittle 1.517%/1.273%; Flame Weakness 0.008%/0.007%; Frost Weakness 0.007%/0.006%; Shock Weakness 0.005%/0.004%; Fated Fortune 1.546%/1.331%; Minor Force own 1.123%
+
+== 2-4 vet: holders' share of boss damage 6.4%, of critical boss damage 7.5%; critical hits 70.0% of the damage
+  uplift.py (cap 125, own as now)    pool  4.41% (own +5:  4.16%)  at the cap  7.7%  mean bonus on crit dmg 0.987  holders' pool part  0.21%  Minor Savagery or Prophecy  2.88%
+                                     in the fights that had it: pool  5.026%  Minor Savagery or Prophecy  3.542%
+                                     Minor Savagery or Prophecy at the measured 8.69 points  4.231%; at 5.4 and 8.5 points  2.587% and  4.134%
+                                     model column (as fitted / own +5): Major Force 0.759%/0.658%; Minor Force 0.100%/0.089%; Lucent Echoes 2.004%/1.871%; Major Brittle 0.163%/0.139%; Minor Brittle 1.021%/0.937%; Fated Fortune 2.622%/2.467%; Minor Force own 0.791%
+  holders' cap 155, own as now       pool  4.41% (own +5:  4.16%)  at the cap  7.6%  mean bonus on crit dmg 0.987  holders' pool part  0.21%  Minor Savagery or Prophecy  2.88%
+                                     in the fights that had it: pool  5.027%  Minor Savagery or Prophecy  3.542%
+                                     Minor Savagery or Prophecy at the measured 8.69 points  4.231%; at 5.4 and 8.5 points  2.587% and  4.134%
+                                     model column (as fitted / own +5): Major Force 0.759%/0.658%; Minor Force 0.100%/0.089%; Lucent Echoes 2.004%/1.871%; Major Brittle 0.163%/0.139%; Minor Brittle 1.022%/0.940%; Fated Fortune 2.622%/2.467%; Minor Force own 0.792%
+  holders' cap 155, own under 152    pool  4.37% (own +5:  4.13%)  at the cap  7.6%  mean bonus on crit dmg 1.007  holders' pool part  0.18%  Minor Savagery or Prophecy  2.92%
+                                     in the fights that had it: pool  4.988%  Minor Savagery or Prophecy  3.584%
+                                     Minor Savagery or Prophecy at the measured 8.69 points  4.281%; at 5.4 and 8.5 points  2.618% and  4.183%
+                                     model column (as fitted / own +5): Major Force 0.754%/0.653%; Minor Force 0.100%/0.089%; Lucent Echoes 1.987%/1.855%; Major Brittle 0.163%/0.139%; Minor Brittle 1.012%/0.930%; Fated Fortune 2.622%/2.467%; Minor Force own 0.773%
+
+== 2-4 normal: holders' share of boss damage 20.1%, of critical boss damage 24.5%; critical hits 61.4% of the damage
+  uplift.py (cap 125, own as now)    pool  2.10% (own +5:  2.04%)  at the cap  0.3%  mean bonus on crit dmg 0.883  holders' pool part  0.34%  Minor Savagery or Prophecy  1.62%
+                                     in the fights that had it: pool  2.711%  Minor Savagery or Prophecy  2.660%
+                                     Minor Savagery or Prophecy at the measured 8.69 points  2.368%; at 5.4 and 8.5 points  1.458% and  2.315%
+                                     model column (as fitted / own +5): Major Force 0.183%/0.172%; Minor Force 0.004%/0.003%; Lucent Echoes 0.200%/0.195%; Major Brittle 0.176%/0.165%; Minor Brittle 1.502%/1.461%; Fated Fortune 1.362%/1.326%; Minor Force own 1.415%
+  holders' cap 155, own as now       pool  2.10% (own +5:  2.04%)  at the cap  0.3%  mean bonus on crit dmg 0.883  holders' pool part  0.34%  Minor Savagery or Prophecy  1.62%
+                                     in the fights that had it: pool  2.711%  Minor Savagery or Prophecy  2.660%
+                                     Minor Savagery or Prophecy at the measured 8.69 points  2.368%; at 5.4 and 8.5 points  1.458% and  2.315%
+                                     model column (as fitted / own +5): Major Force 0.183%/0.172%; Minor Force 0.004%/0.003%; Lucent Echoes 0.200%/0.195%; Major Brittle 0.176%/0.165%; Minor Brittle 1.502%/1.461%; Fated Fortune 1.362%/1.326%; Minor Force own 1.415%
+  holders' cap 155, own under 152    pool  2.03% (own +5:  1.98%)  at the cap  0.3%  mean bonus on crit dmg 0.972  holders' pool part  0.28%  Minor Savagery or Prophecy  1.72%
+                                     in the fights that had it: pool  2.628%  Minor Savagery or Prophecy  2.828%
+                                     Minor Savagery or Prophecy at the measured 8.69 points  2.518%; at 5.4 and 8.5 points  1.549% and  2.461%
+                                     model column (as fitted / own +5): Major Force 0.183%/0.172%; Minor Force 0.004%/0.003%; Lucent Echoes 0.164%/0.161%; Major Brittle 0.176%/0.165%; Minor Brittle 1.476%/1.436%; Fated Fortune 1.362%/1.326%; Minor Force own 1.332%

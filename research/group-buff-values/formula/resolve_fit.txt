@@ -1,0 +1,20 @@
+players with 6+ Resolve pairs
+  K= 44000  misfit   62.802  (+ 2.832)  pairs 1296  players 94  median fitted R 14,400
+  K= 50000  misfit   60.477  (+ 0.507)  pairs 1296  players 94  median fitted R 10,000
+  K= 55000  misfit   59.970  (+ 0.000)  pairs 1296  players 94  median fitted R 12,150
+  K= 60000  misfit   60.294  (+ 0.324)  pairs 1296  players 94  median fitted R 17,400
+  K= 63000  misfit   60.633  (+ 0.663)  pairs 1296  players 94  median fitted R 20,150
+  K= 66000  misfit   61.036  (+ 1.066)  pairs 1296  players 94  median fitted R 22,850
+  K= 69000  misfit   61.922  (+ 1.953)  pairs 1296  players 94  median fitted R 25,550
+  K= 72000  misfit   63.050  (+ 3.080)  pairs 1296  players 94  median fitted R 27,000
+  K= 80000  misfit   66.543  (+ 6.573)  pairs 1296  players 94  median fitted R 31,100
+players with 10+ Resolve pairs
+  K= 44000  misfit   40.428  (+ 1.405)  pairs 925  players 42  median fitted R 5,750
+  K= 50000  misfit   39.188  (+ 0.165)  pairs 925  players 42  median fitted R 10,850
+  K= 55000  misfit   39.023  (+ 0.000)  pairs 925  players 42  median fitted R 13,050
+  K= 60000  misfit   39.381  (+ 0.357)  pairs 925  players 42  median fitted R 18,050
+  K= 63000  misfit   39.717  (+ 0.694)  pairs 925  players 42  median fitted R 21,050
+  K= 66000  misfit   40.079  (+ 1.056)  pairs 925  players 42  median fitted R 24,000
+  K= 69000  misfit   40.868  (+ 1.845)  pairs 925  players 42  median fitted R 25,600
+  K= 72000  misfit   41.814  (+ 2.791)  pairs 925  players 42  median fitted R 27,100
+  K= 80000  misfit   44.580  (+ 5.557)  pairs 925  players 42  median fitted R 31,100

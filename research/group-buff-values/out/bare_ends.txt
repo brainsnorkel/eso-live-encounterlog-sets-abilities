@@ -1,0 +1,15 @@
+== Major Brutality, 5 or more players: 230.2 hours in combat on the word of a listing
+   until LISTED        8179 stretches  46.8% of the time   seconds of combat since the last listing: median 26, p90 116, max 746
+   until FADED          276 stretches   2.2% of the time   seconds of combat since the last listing: median 47, p90 140, max 365
+   until GAINED          56 stretches   0.7% of the time   seconds of combat since the last listing: median 35, p90 351, max 561
+   until NOT LISTED       1 stretches   0.0% of the time   seconds of combat since the last listing: median 13, p90 13, max 13
+   until DIED          4534 stretches  44.2% of the time   seconds of combat since the last listing: median 53, p90 181, max 949
+   until GONE           299 stretches   6.1% of the time   seconds of combat since the last listing: median 145, p90 365, max 2407
+   by id: 183049 96%, 267554 4%, 137193 0%, 261904 0%, 265932 0%
+== Major Brutality, 2 to 4 players: 36.5 hours in combat on the word of a listing
+   until LISTED        3471 stretches  50.8% of the time   seconds of combat since the last listing: median 12, p90 38, max 346
+   until FADED           47 stretches   0.6% of the time   seconds of combat since the last listing: median 13, p90 26, max 77
+   until GAINED          18 stretches   1.1% of the time   seconds of combat since the last listing: median 43, p90 137, max 452
+   until DIED           554 stretches  27.1% of the time   seconds of combat since the last listing: median 47, p90 134, max 346
+   until GONE           175 stretches  20.5% of the time   seconds of combat since the last listing: median 93, p90 397, max 1596
+   by id: 183049 99%, 267554 1%

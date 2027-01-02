@@ -1,0 +1,8 @@
+the spread between 23 other debuffs, the five effects per ordinary hit: 0.0324 (the tool: 0.0324)
+the spread between 15 of them, the three effects per second: 0.0203 (the tool: 0.0203)
+239 gaps in 47 logs; the gain while the debuff stands +1.3533% (the tool: +1.3533%)
+its standard error from the choice of logs 0.2381%, from the five's spread 0.1684%, from the three's 0.1764%; together 0.3408%
+the share of the variance that is the spreads': 51%
+while it stands: [+0.69%, +2.02%] (the tool: [+0.68%, +2.04%])
+over a fight, at an uptime of 73.4%: +0.99% [+0.50%, +1.48%] (the tool: [+0.50%, +1.49%])
+from the choice of logs alone: [+0.67%, +1.36%] (the tool: [+0.67%, +1.37%])

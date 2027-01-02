@@ -1,0 +1,105 @@
+11165661 hits by players in groups
+
+share of hits carrying each bit, by version (large groups):
+  eso.live.11.2: 1532450 hits; Major Brutality 85.0%, Major Sorcery 43.4%, Minor Brutality 63.2%, Minor Sorcery 56.2%, Major Savagery 52.7%, Major Prophecy 73.5%, Minor Savagery 98.9%, Minor Prophecy 0.2%
+  eso.live.11.3: 3175519 hits; Major Brutality 90.2%, Major Sorcery 72.8%, Minor Brutality 53.5%, Minor Sorcery 77.4%, Major Savagery 43.8%, Major Prophecy 62.9%, Minor Savagery 98.5%, Minor Prophecy 15.5%
+  eso.live.12.0: 3096880 hits; Major Brutality 84.3%, Major Sorcery 72.4%, Minor Brutality 62.5%, Minor Sorcery 53.0%, Major Savagery 55.2%, Major Prophecy 55.8%, Minor Savagery 75.3%, Minor Prophecy 54.8%
+  eso.live.12.1: 2131897 hits; Major Brutality 89.9%, Major Sorcery 0.2%, Minor Brutality 74.4%, Minor Sorcery 0.0%, Major Savagery 71.6%, Major Prophecy 0.3%, Minor Savagery 72.2%, Minor Prophecy 0.0%
+
+abilities counted: 250 (critrate.json: 250, same set: True)
+
+== large groups: 9615027 hits ==
+  either Minor, strata as critrate.py (gs, gf, aid, either Major)  +7.16 [ +6.82,  +7.52]  strata  69563 logs 213 hits with  1649999 without   355643
+  either Minor, Majors apart in the strata                        +7.08 [ +6.77,  +7.43]  strata  68994 logs 213 hits with  1596684 without   353134
+  either Minor, Majors apart + 20 s window                        +8.21 [ +7.68,  +8.76]  strata  60412 logs 213 hits with   325194 without   169399
+  inside each Major state (max model, equal bases: alike -> 6; one Major alone -> 6 only for the Minor on its own side):
+     Major Savagery off Major Prophecy off (2907284 hits)         +6.48 [ +6.04,  +6.92]  strata  27642 logs 212 hits with   549336 without   128918
+        Savagery only vs neither                                  +6.72 [ +6.29,  +7.30]  strata  22772 logs 204 hits with   414758 without   100730
+        Prophecy only vs neither                                  +5.68 [ +4.74,  +6.25]  strata   3985 logs  42 hits with    78595 without    26917
+     Major Savagery on  Major Prophecy off (1983304 hits)         +7.24 [ +6.64,  +7.87]  strata  18684 logs 118 hits with   406309 without   119096
+        Savagery only vs neither                                  +7.46 [ +6.80,  +8.15]  strata  16749 logs 109 hits with   351102 without   104950
+        Prophecy only vs neither                                  +5.79 [ +3.09,  +6.66]  strata   1870 logs  14 hits with    45180 without    14628
+     Major Savagery off Major Prophecy on  (1403026 hits)         +7.24 [ +6.43,  +8.23]  strata   7947 logs 139 hits with   259842 without    36185
+        Savagery only vs neither                                  +7.44 [ +5.93,  +8.93]  strata   6771 logs 129 hits with   194608 without    25770
+        Prophecy only vs neither                                  +6.17 [ +5.04,  +6.97]  strata   1003 logs  24 hits with    27815 without    10860
+     Major Savagery on  Major Prophecy on  (3321413 hits)         +7.75 [ +7.19,  +8.40]  strata  14721 logs 160 hits with   381197 without    68935
+        Savagery only vs neither                                  +8.79 [ +7.84,  +9.89]  strata  10152 logs 146 hits with   235274 without    39496
+        Prophecy only vs neither                                  +6.50 [ +5.72,  +7.22]  strata   4059 logs  31 hits with    88855 without    29495
+  by version:
+     eso.live.11.2                                               +10.01 [ +8.65, +11.57]  strata   5871 logs  34 hits with   170178 without    14502
+     eso.live.11.3                                                +8.53 [ +7.76,  +9.22]  strata  12364 logs  75 hits with   394860 without    38170
+     eso.live.12.0                                                +6.23 [ +5.82,  +6.63]  strata  26103 logs  58 hits with   617411 without   149467
+     eso.live.12.1                                                +7.32 [ +6.72,  +7.89]  strata  25225 logs  46 hits with   467550 without   153504
+  the ten people with most hits hold 26.2% of the hits
+     without the ten people with most hits                        +6.93 [ +6.55,  +7.38]  strata  44444 logs 213 hits with  1092375 without   203684
+     ticks                                                        +7.48 [ +7.06,  +7.96]  strata  31207 logs 212 hits with  1098730 without   223959
+     direct                                                       +6.60 [ +6.23,  +7.05]  strata  38356 logs 212 hits with   551269 without   131684
+  the floor (four buffs alike in the strata):
+   Major Courage          +0.14   with 20 s window +0.16
+   Minor Courage          +0.18   with 20 s window +0.07
+   Major Force            +0.42   with 20 s window +0.69
+   Lucent Echoes          +0.03   with 20 s window -0.13
+   Major Slayer           +0.26   with 20 s window +0.39
+   Minor Berserk          +0.92   with 20 s window +1.46
+   Major Resolve          +0.16   with 20 s window +0.20
+   Minor Heroism          +0.20   with 20 s window +0.22
+   Minor Endurance        +0.17   with 20 s window +0.19
+   Major Expedition       -0.28   with 20 s window -0.38
+   Minor Intellect        +0.16   with 20 s window +0.19
+   Major Protection       +0.17   with 20 s window +0.18
+   Major Breach           +0.78   with 20 s window +0.83
+   Minor Breach           +1.06   with 20 s window +0.97
+   Major Vulnerability    +0.45   with 20 s window +0.64
+   Minor Vulnerability    +0.60   with 20 s window +0.61
+   Minor Brittle          +0.30   with 20 s window +0.30
+   Minor Maim             +0.63   with 20 s window +0.62
+   Taunt                  +0.58   with 20 s window +0.67
+   floor: mean +0.36, median +0.26, max +1.06; with the window: mean +0.42, median +0.30
+
+== small groups: 1175336 hits ==
+  either Minor, strata as critrate.py (gs, gf, aid, either Major)  +8.69 [ +7.79,  +9.84]  strata  11384 logs 119 hits with   144729 without    37132
+  either Minor, Majors apart in the strata                        +8.66 [ +7.76,  +9.80]  strata  11296 logs 119 hits with   142742 without    36892
+  either Minor, Majors apart + 20 s window                        +9.94 [ +8.74, +11.30]  strata   9665 logs 119 hits with    49487 without    25427
+  inside each Major state (max model, equal bases: alike -> 6; one Major alone -> 6 only for the Minor on its own side):
+     Major Savagery off Major Prophecy off (508830 hits)          +7.76 [ +7.02,  +8.92]  strata   6177 logs 114 hits with    78563 without    21367
+        Savagery only vs neither                                  +7.86 [ +7.07,  +8.91]  strata   5844 logs 112 hits with    70518 without    19657
+        Prophecy only vs neither                                  +6.96 [  +nan,   +nan]  strata    257 logs   4 hits with     5200 without     1588
+     Major Savagery on  Major Prophecy off (167224 hits)          +9.54 [ +7.05, +12.28]  strata   1191 logs  54 hits with    15418 without     3690
+        Savagery only vs neither                                  +9.64 [ +7.16, +12.65]  strata   1150 logs  53 hits with    14368 without     3598
+        Prophecy only vs neither                                 +10.57 [  +nan,   +nan]  strata     38 logs   1 hits with      844 without       89
+     Major Savagery off Major Prophecy on  (63677 hits)           +6.02 [ +2.94, +12.77]  strata    543 logs  23 hits with    13045 without     1792
+        Savagery only vs neither                                  +6.02 [ +2.94, +12.77]  strata    543 logs  23 hits with    13045 without     1792
+        Prophecy only vs neither                                 no strata
+     Major Savagery on  Major Prophecy on  (435605 hits)         +10.83 [ +8.01, +14.25]  strata   3385 logs  91 hits with    35716 without    10043
+        Savagery only vs neither                                 +12.04 [ +9.43, +15.01]  strata   3162 logs  89 hits with    32372 without     9103
+        Prophecy only vs neither                                  -0.45 [  +nan,   +nan]  strata    212 logs   2 hits with     2867 without      922
+  by version:
+     eso.live.11.2                                               +14.62 [ +8.58, +21.06]  strata    892 logs  17 hits with     6167 without     2111
+     eso.live.11.3                                               +11.17 [+10.11, +12.70]  strata   2074 logs  22 hits with    28022 without     5825
+     eso.live.12.0                                                +7.83 [ +6.86,  +9.11]  strata   7541 logs  65 hits with   100736 without    24979
+     eso.live.12.1                                                +6.55 [ +4.74,  +9.88]  strata    877 logs  15 hits with     9804 without     4217
+  the ten people with most hits hold 79.6% of the hits
+     without the ten people with most hits                        +7.26 [ +6.04,  +8.56]  strata   2845 logs  70 hits with    44629 without     9887
+     ticks                                                        +9.49 [ +8.30, +11.02]  strata   5321 logs 118 hits with    95687 without    24470
+     direct                                                       +7.25 [ +6.06,  +8.34]  strata   6063 logs 118 hits with    49042 without    12662
+  the floor (four buffs alike in the strata):
+   Major Courage          +0.08   with 20 s window +0.05
+   Minor Courage          +0.32   with 20 s window +0.25
+   Major Force            +0.58   with 20 s window +0.58
+   Lucent Echoes          +0.31   with 20 s window +0.05
+   Major Slayer           +0.02   with 20 s window +1.27
+   Minor Berserk          +3.35   with 20 s window +4.46
+   Major Resolve          +0.37   with 20 s window +0.35
+   Minor Heroism          +0.09   with 20 s window -0.15
+   Minor Endurance        -0.00   with 20 s window -0.07
+   Major Expedition       -0.55   with 20 s window -0.60
+   Minor Intellect        +0.05   with 20 s window -0.09
+   Major Protection       -0.94   with 20 s window -1.26
+   Major Breach           +0.80   with 20 s window +0.87
+   Minor Breach           +0.78   with 20 s window +0.83
+   Major Vulnerability    +0.64   with 20 s window +0.58
+   Minor Vulnerability    +0.24   with 20 s window +0.27
+   Minor Brittle          -0.05   with 20 s window -0.07
+   Minor Maim             +0.41   with 20 s window +0.44
+   Taunt                  +0.84   with 20 s window +0.96
+   floor: mean +0.39, median +0.31, max +3.35; with the window: mean +0.46, median +0.27

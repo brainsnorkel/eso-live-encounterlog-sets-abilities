@@ -1,0 +1,117 @@
+406 logs. GAINED lines in combat by id (ids with 1% or more of their name's lines)
+
+effect                                  id    gained self-cast castTrackId 0  logs
+Major Breach                         61743    234906        0%          100%   360
+Major Breach                         40254    130391        0%            0%   216
+Major Breach                        117818     48793        0%            0%   110
+Major Breach                         62775     23043        0%            1%   285
+Major Breach                         62485      9490        0%            1%   126
+Major Breach                         48946      8253        0%            0%   100
+Major Breach                        108951      4747        0%            1%    54
+Minor Breach                         61742    513156        0%          100%   399
+Minor Breach                        190180    229129        0%            0%   341
+Minor Breach                        148803    194783        0%            0%   393
+Minor Breach                        185910     48824        0%           37%   158
+Minor Breach                        230694     18219        0%            0%    86
+Minor Breach                        146908     11882        0%            1%   127
+Major Vulnerability                 106754     27162        0%          100%   281
+Major Vulnerability                 122389     14931        0%            1%   152
+Major Vulnerability                 167061      7115        0%            1%   143
+Major Vulnerability                 176815      2562        0%            0%   114
+Major Vulnerability                 122397      1689        0%            1%    28
+Minor Vulnerability                  79717    184826        0%          100%   378
+Minor Vulnerability                  68359    107681        0%            0%   373
+Minor Vulnerability                 228115     67078        0%            0%   110
+Minor Vulnerability                 228118     10045        0%            0%    64
+Major Brittle                       145977     35414        0%          100%    98
+Major Brittle                       263825     32191        0%            0%    84
+Major Brittle                       167681      3423        0%            0%    17
+Minor Brittle                       145975     99505        0%          100%   352
+Minor Brittle                       146697     96575        0%            0%   351
+Minor Brittle                       184986      2214        0%            2%    88
+Crusher                              17906     34372        0%            1%   294
+Roar of Alkosh                       76667     13007        0%            0%    66
+Major Courage                       109966    145811       13%          100%   296
+Major Courage                        66902     82662        8%            0%   210
+Major Courage                       137295     40467       14%            0%    88
+Major Courage                       109994     16347       41%            0%    47
+Minor Courage                       147417    109954       15%          100%   303
+Minor Courage                       186235     27833       13%            0%    67
+Minor Courage                       121878     14262       12%            0%    21
+Minor Courage                       259634      9171       26%            0%    63
+Minor Courage                       186230      8524       16%            0%    30
+Minor Courage                       187940      7259       16%            0%    30
+Minor Courage                       175664      6332      100%            0%    85
+Powerful Assault                     61771     96486       20%            0%   184
+Pearlescent Ward                    172621   2446395       11%            0%   196
+Major Slayer                         93109     51293       11%            0%   207
+Major Slayer                        135923     39464       10%            0%   133
+Major Slayer                         93120      6664       18%            2%    62
+Major Slayer                         93442      2247       18%            0%    46
+Minor Slayer                         76617      2033      100%           72%   176
+Minor Slayer                        147226      1941      100%           69%   177
+Major Berserk                        61745     30573       17%          100%   230
+Major Berserk                       263306     16218       10%            1%    96
+Major Berserk                        62195     12886       12%            0%   145
+Major Berserk                       188408      1034      100%            0%    11
+Minor Berserk                        61744   1003643       82%          100%   384
+Minor Berserk                        80471    771771      100%            0%   358
+Minor Berserk                        62636    242142       22%            0%   256
+Major Force                          61747    567509        9%          100%   282
+Major Force                          40225     24341       11%            0%   222
+Major Force                         154830     17439       10%            0%   109
+Minor Force                          61746    149587       37%          100%   352
+Minor Force                         214863    111926       15%            0%    26
+Minor Force                          68632     18634      100%            0%   306
+Minor Force                         188427     10346      100%            1%    92
+Lucent Echoes                       220015     49671        0%            1%   236
+Fated Fortune                       194875     61374      100%            0%   354
+Major Brutality                      61665     75830       44%          100%   345
+Major Brutality                      76518     46597       10%            2%   165
+Major Brutality                     265932      5965        0%            0%     7
+Major Brutality                     131341      5850       12%            0%    27
+Major Brutality                     131350      5742      100%            0%   141
+Major Brutality                      36903      4163      100%            0%    81
+Major Brutality                      64558      3182      100%            1%   144
+Major Brutality                      62147      2849      100%            0%    91
+Major Brutality                     228043      1979      100%            1%    88
+Major Brutality                     131343      1795      100%            0%    52
+Major Sorcery                        61687     57445       45%          100%   254
+Major Sorcery                        92503     32659       10%            0%   116
+Major Sorcery                        92512      5635       11%            0%    22
+Major Sorcery                        89107      4701      100%            0%   104
+Major Sorcery                       167853      3064      100%            0%    23
+Major Sorcery                       131344      2952      100%            0%    39
+Major Sorcery                       131311      2164      100%            0%    72
+Major Sorcery                       228044      1515      100%            0%    50
+Major Sorcery                        62240      1372      100%            0%    48
+Minor Brutality                      61662    334384       10%          100%   236
+Minor Brutality                     259761    288056       11%            0%   185
+Minor Brutality                      61799     40384       11%            0%    44
+Minor Sorcery                        61685    219710       11%          100%   218
+Minor Sorcery                        62800    219428       11%            0%   215
+Major Savagery                       61667     69303       98%          100%   381
+Major Savagery                       64509     47674      100%            1%   356
+Major Savagery                      228049     15326      100%            0%   115
+Major Savagery                      265984      3884        0%            0%     7
+Major Savagery                       64570      3640      100%            1%   145
+Major Savagery                      167937      2052      100%            1%    69
+Major Savagery                       77945      1748      100%            2%    33
+Major Savagery                       64568      1742      100%            1%   120
+Major Prophecy                       61689     52470      100%          100%   290
+Major Prophecy                      228050      8689      100%            0%    73
+Major Prophecy                       62751      1594      100%            0%    53
+Major Prophecy                      228052       748      100%            0%    17
+Major Prophecy                      217673       662      100%            0%    13
+Minor Savagery                       61666   2945139       11%          100%   347
+Minor Savagery                       61898   2937278       11%            0%   338
+Minor Prophecy                       61691    142826       10%          100%    78
+Aggressive Horn                      94800     26929       10%            0%   236
+Aggressive Horn                      40224     26929       10%            0%   236
+Caster-less buffs (120015 family)   177885      6040        0%            0%     9
+Caster-less buffs (120015 family)   120015      6040        0%            0%     9
+Caster-less buffs (120015 family)   120008      6040        0%            0%     9
+Caster-less buffs (120015 family)   177886      3959        0%            0%     9
+Caster-less buffs (120015 family)   120013      3959        0%            0%     9
+Aura of Pride                       163401     21227        0%            0%    77
+Resonating Glyphic                  194207     70320        0%            0%    40

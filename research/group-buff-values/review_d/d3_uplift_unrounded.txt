@@ -1,0 +1,13 @@
+['ctx', 'scope', 'effect', 'kind', 'fights', 'reach', 'factor', 'realized', 'full', 'model', 'model_own5', 'chain_big_first', 'chain_small_first', 'at_measured', 'measured_share', 'flat_share', 'pooled', 'lo', 'hi']
+Major Vulnerability 4.264 pooled  reach 46.93
+Minor Vulnerability 4.233 pooled  reach 89.17
+Minor Brutality or Sorcery 4.099 pooled 4.206 reach 83.72
+Major Courage 3.924 pooled 4.219 reach 78.58
+Minor Savagery or Prophecy 3.692 pooled  reach 92.75
+Major Brutality or Sorcery 5.867 pooled 6.609 reach 72.44
+Major Breach 10.745 pooled  reach 93.31
+4p Pearlescent Ward 0.307 reach 17.5
+4p Major Courage 3.085 reach 49.315
+4p Minor Savagery or Prophecy 2.876 reach 80.21
+4p Major Vulnerability 2.495 reach 27.406
+4p Minor Vulnerability 2.405 reach 50.578

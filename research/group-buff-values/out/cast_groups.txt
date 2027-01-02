@@ -1,0 +1,26 @@
+
+== cast made with Major Courage against cast made without, ticks alike at the hit ==
+  ability                           id  groups   ticks  weighted mean ratio   median ratio   (+- 2 s.e.)
+  Barbed Trap                    40385      33      83       1.1299           1.1283       +-0.0434
+  Fulminating Rune              182989      83     185       1.1315           1.1106       +-0.0209
+  Burning                        18084     114     260       1.0038           1.0000       +-0.0261
+  Shatterspike Mantle            20326      27      57       1.0919           1.0830       +-0.0705
+  Werewolf Berserker Bleed       89147      53     139       1.0033           1.0000       +-0.0140
+  Stampede                      126474     221     660       0.9967           1.0101       +-0.0175
+  Detonating Siphon             118766      87     213       1.0162           1.0000       +-0.0096
+  Blockade of Fire               62912     134     385       1.0537           1.0000       +-0.1167
+  Blockade of Frost              62951     355     928       1.0293           1.0000       +-0.0218
+
+== cast made with Major Slayer against cast made without, ticks alike at the hit ==
+  ability                           id  groups   ticks  weighted mean ratio   median ratio   (+- 2 s.e.)
+  Barbed Trap                    40385      41     100       1.1046           1.0989       +-0.0496
+  Fulminating Rune              182989     138     300       1.0580           1.0492       +-0.0197
+  Searing Claw                   44369      20      43       0.9291           0.8555       +-0.1116
+  Burning                        18084     156     342       0.9869           1.0000       +-0.0210
+  Shatterspike Mantle            20326      53     113       1.0373           1.0414       +-0.0338
+  Bloodclaws                     58880      33      83       1.0414           1.0638       +-0.0855
+  Werewolf Berserker Bleed       89147      65     154       1.0062           1.0000       +-0.0098
+  Stampede                      126474     307     825       1.0121           1.0026       +-0.0157
+  Detonating Siphon             118766     157     414       0.9699           1.0000       +-0.0288
+  Blockade of Fire               62912     157     444       1.0253           1.0000       +-0.0378
+  Blockade of Frost              62951     565    1435       1.0086           1.0000       +-0.0106

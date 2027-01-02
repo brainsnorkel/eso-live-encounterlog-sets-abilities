@@ -1,0 +1,45 @@
+1299369 hits under Touch of Z'en; the second pass has no copy standing on 0.01% of them
+
+== Touch of Z'en came or went, large groups: 1607 pairs, 2 without a number ==
+  all            n= 1605 logs= 53  measured 1.0328 [1.0278, 1.0416]  by the number 1.0261  mean number 2.99
+  gained         n= 1315 logs= 53  measured 1.0387 [1.0331, 1.0434]  by the number 1.0286  mean number 3.36
+  faded          n=  290 logs= 21  measured 1.0087 [1.0045, 1.0163]  by the number 1.0095  mean number 1.33
+  0              n=  139 logs= 21  measured 1.0000 [1.0000, 1.0000]  by the number 1.0000  mean number 0.00
+  1              n=  221 logs= 23  measured 1.0098 [1.0090, 1.0116]  by the number 1.0095  mean number 1.00
+  2              n=  351 logs= 30  measured 1.0196 [1.0187, 1.0218]  by the number 1.0190  mean number 2.00
+  3              n=  297 logs= 34  measured 1.0297 [1.0288, 1.0317]  by the number 1.0286  mean number 3.00
+  4              n=  190 logs= 24  measured 1.0395 [1.0381, 1.0431]  by the number 1.0348  mean number 4.00
+  5              n=  267 logs= 30  measured 1.0509 [1.0475, 1.0572]  by the number 1.0435  mean number 5.00
+  6 or more      n=  140 logs= 22  measured 1.0475 [1.0457, 1.0560]  by the number 1.0435  mean number 6.36
+  0, gained      n=   58 logs= 13  measured 1.0052 [1.0000, 1.0139]  by the number 1.0000  mean number 0.00
+  0, faded       n=   81 logs= 14  measured 1.0000 [0.9990, 1.0000]  by the number 1.0000  mean number 0.00
+  1, gained      n=  128 logs= 22  measured 1.0112 [1.0099, 1.0134]  by the number 1.0095  mean number 1.00
+  1, faded       n=   93 logs= 10  measured 1.0084 [1.0077, 1.0093]  by the number 1.0087  mean number 1.00
+  2, gained      n=  276 logs= 28  measured 1.0218 [1.0202, 1.0252]  by the number 1.0190  mean number 2.00
+  2, faded       n=   75 logs=  9  measured 1.0169 [1.0161, 1.0182]  by the number 1.0190  mean number 2.00
+  3, gained      n=  268 logs= 33  measured 1.0312 [1.0289, 1.0330]  by the number 1.0286  mean number 3.00
+  3, faded       n=   29 logs=  7  measured 1.0273 [1.0273, 1.0281]  by the number 1.0286  mean number 3.00
+  4, gained      n=  186 logs= 23  measured 1.0398 [1.0382, 1.0432]  by the number 1.0348  mean number 4.00
+  4, faded       n=4
+  5, gained      n=  259 logs= 30  measured 1.0509 [1.0475, 1.0573]  by the number 1.0435  mean number 5.00
+  5, faded       n=8
+
+== Z'en at both hits, nothing followed differs: 105676 pairs; later over earlier, by the change in the number (capped at 5) ==
+  -5: n=0
+  -4: n=4
+  -3: n=    66  measured 0.9748 [0.9333, 0.9760]  by the number 0.9727
+  -2: n=   614  measured 0.9838 [0.9834, 0.9840]  by the number 0.9831
+  -1: n=  5638  measured 0.9921 [0.9920, 0.9924]  by the number 0.9915
+  +0: n= 92467  measured 1.0007 [1.0004, 1.0008]  by the number 1.0000
+  +1: n=  6048  measured 1.0096 [1.0093, 1.0100]  by the number 1.0085
+  +2: n=   740  measured 1.0186 [1.0184, 1.0190]  by the number 1.0172
+  +3: n=    95  measured 1.0283 [1.0280, 1.0297]  by the number 1.0256
+  +4: n=4
+  +5: n=0
+  the number changes and stays at 5 or more: n=19064  measured 1.0008
+
+== a point of it, by what the Vulnerabilities add (pairs whose number changes by one or more, under 5) ==
+     0 points standing: n=   462  0.948% a point; in one sum with them 0.971%, in a bracket of its own 0.971%
+     5 points standing: n=  5298  0.913% a point; in one sum with them 0.922%, in a bracket of its own 0.966%
+    10 points standing: n=   225  0.845% a point; in one sum with them 0.881%, in a bracket of its own 0.966%
+    15 points standing: n=  7224  0.836% a point; in one sum with them 0.844%, in a bracket of its own 0.966%

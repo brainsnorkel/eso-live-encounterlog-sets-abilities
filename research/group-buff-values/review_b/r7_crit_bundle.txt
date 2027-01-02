@@ -1,0 +1,20 @@
+calibration: own critical damage shifted by s points; misfit of the single-flip pairs (large groups)
+  s= +0: median |err| 0.0191, median err -0.0009, mean err -0.0030; near cap (others 40-55): obs 1.0229 pred 1.0464
+  s= +5: median |err| 0.0208, median err +0.0011, mean err +0.0026; near cap (others 40-55): obs 1.0229 pred 1.0234
+  s=+10: median |err| 0.0236, median err +0.0033, mean err +0.0086; near cap (others 40-55): obs 1.0229 pred 1.0006
+  s=+15: median |err| 0.0279, median err +0.0088, mean err +0.0146; near cap (others 40-55): obs 1.0229 pred 1.0000
+  s=+20: median |err| 0.0348, median err +0.0154, mean err +0.0204; near cap (others 40-55): obs 1.0229 pred 1.0000
+
+== 12 vet trial, boss hits: share of damage from critical hits 73.8% ==
+  as uplift.py                                  16.07%
+  Fated Fortune counted as own                  13.27%
+  ... and cap 125 for everyone                  13.04%
+  ... cap 125, own +5                          12.04%
+  ... cap 125, own +10                          10.95%
+
+== 2-4 vet, boss hits: share of damage from critical hits 70.0% ==
+  as uplift.py                                  8.36%
+  Fated Fortune counted as own                  5.30%
+  ... and cap 125 for everyone                  5.30%
+  ... cap 125, own +5                          5.03%
+  ... cap 125, own +10                          4.74%

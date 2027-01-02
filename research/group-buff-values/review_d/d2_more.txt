@@ -1,0 +1,5 @@
+fights in meta: 8650
+fights with a 'dmg' key: 8581
+fights with dmg > 0: 8565
+fights with any hit row: 8581
+fights with a non-pet hit: 8577

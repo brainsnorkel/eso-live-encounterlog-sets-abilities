@@ -1,0 +1,34 @@
+holder pairs: 58681 people: 104  non-holder pairs: 683969
+holders, cd histogram 2-pt bins 120-200:
+120:721 122:742 124:952 126:1409 128:1606 130:1189 132:878 134:1205 136:1619 138:2325 140:1373 142:1274 144:1523 146:1963 148:2341 150:2917 152:3882 154:11649 156:3151 158:1535 160:966 162:783 164:601 166:594 168:358 170:287 172:263 174:199 176:245 178:213 180:179 182:148 184:100 186:95 188:80 190:71 192:51 194:64 196:72 198:68
+direct holders     n   16063  >=130  77.9%  at155  23.5%  >156.5  16.1%  at125   2.4%
+direct non-holders n  337765  >=130   2.4%  at155   0.0%  >156.5   0.3%  at125  27.0%
+tick   holders     n   42618  >=130  75.4%  at155  23.7%  >156.5  16.3%  at125   2.5%
+tick   non-holders n  346204  >=130   6.7%  at155   0.1%  >156.5   0.6%  at125  13.5%
+
+by version (holders: share of pairs; holders' and non-holders' >=130, at155):
+  eso.live.11.2    pairs   95937 holders   0.0%  holders >=130   nan% at155   nan% >156.5   nan%   non >=130   3.3% at155   0.1%
+  eso.live.11.3    pairs  211192 holders   0.0%  holders >=130   nan% at155   nan% >156.5   nan%   non >=130   3.4% at155   0.1%
+  eso.live.12.0    pairs  284356 holders  12.1%  holders >=130  73.5% at155  20.5% >156.5  15.3%   non >=130   4.8% at155   0.1%
+  eso.live.12.1    pairs  152648 holders  15.9%  holders >=130  79.8% at155  28.2% >156.5  17.6%   non >=130   7.1% at155   0.1%
+
+holders >156.5, top abilities (pairs, share of that ability's holder pairs):
+  148801: 1104 (15% of 7460), tick share 100%
+  111216: 785 (21% of 3709), tick share 100%
+  126474: 739 (17% of 4288), tick share 100%
+  18084: 699 (23% of 3074), tick share 100%
+  21929: 563 (22% of 2587), tick share 100%
+  32464: 546 (16% of 3382), tick share 0%
+  133494: 539 (18% of 3002), tick share 100%
+  89147: 515 (8% of 6843), tick share 100%
+  137164: 385 (38% of 1004), tick share 100%
+  58798: 327 (18% of 1780), tick share 0%
+holders >156.5 share that are ticks: 0.728  all holder pairs tick share: 0.726
+
+large groups, share at 125 +-1.5: holders 0.022  non-holders 0.221
+large: above 126.5: 0.145  of which holders': 0.464  at 125: 0.205
+large, without holders: at 125 0.221  above 126.5 0.084  >=130 0.05
+large, holders: at 155 0.252  above 156.5 0.174  >=130 0.802
+all: >=130 share 0.102  of which holders' 0.587 ; at 148-157, holders' 0.923
+WW bleed pairs 7417 holders' share 0.923 ; of >=130, holders' 0.998 ; non-holders >=130 0.019
+Hemorrhaging pairs 11753 holders' share 0.635 ; of >=130, holders' 0.891 ; non-holders >=130 0.172

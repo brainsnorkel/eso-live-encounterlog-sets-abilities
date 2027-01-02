@@ -1,0 +1,41 @@
+player-logs with a PLAYER_INFO line: 3380  holding 263605: 238
+holders among Nightblade player-logs (class 3): 228 ; among class 0 (class not written): 10 ; among other classes: 0
+critical pairs: 679416  holders': 50483  non-holders': 627620  unknown: 1313
+people (salted keys) with holder pairs: 104
+distinct holders (salted keys) over all logs: 105
+game versions with holder pairs: ['eso.live.12.0', 'eso.live.12.1']
+holders' share of pairs by version: {'eso.live.11.2': '0.0%', 'eso.live.11.3': '0.0%', 'eso.live.12.0': '11.7%', 'eso.live.12.1': '15.4%'}
+
+-- reading 130% or more
+all pairs: 9.3%  of those, holders': 60.1%
+holders: 74.9%  non-holders: 4.0%  Nightblade non-holders: 3.7% (32255 pairs)  other classes, non-holders: 4.0%
+pairs within 1.5 of 155: 12953  holders': 96.4%
+holders within 1.5 of 155: 24.7%  above 156.5: 14.6%  within 1.5 of 125: 2.6%
+non-holders within 1.5 of 125: 20.6%  within 1.5 of 155: 0.1%
+holders' fullest 2-point bin from 154 to 156 : 10504
+all pairs' fullest 2-point bin above 130 from 154 : 10791
+
+-- large groups
+pairs: 593553  within 1.5 of 125: 21.2%  above 126.5: 13.2%  of those, holders': 47.2%
+holders above 156.5: 15.7%  non-holders above 126.5: 7.5%  non-holders 130 or more: 4.3%
+holders above 156.5 that are ticks: 73.0%  all holder pairs that are ticks: 72.8%
+holders above 156.5: abilities 90  the most common one's share: 12.1%
+
+-- two abilities
+Werewolf Berserker Bleed (89147): pairs 6620, 130% or more 74.4%, holders' pairs 91.8%, of its 130%+ holders' 99.8%, holders 130%+ 80.9%, non-holders 130%+ 2.0% of 544
+Hemorrhaging (148801): pairs 10269, 130% or more 57.6%, holders' pairs 65.0%, of its 130%+ holders' 90.1%, holders 130%+ 79.9%, non-holders 130%+ 16.3% of 3590
+
+-- what the 155 cap accounts for
+pairs at 130% or more: 62953  holders' between 130 and 156.5: 48.4%  holders' above 156.5: 11.7%  non-holders': 39.9%  unknown: 0.0%
+non-holders at 130% or more by version: {'eso.live.11.2': '3.0%', 'eso.live.11.3': '3.1%', 'eso.live.12.0': '4.1%', 'eso.live.12.1': '6.1%'}
+
+-- own critical damage (cd minus the group's points), per person, 30 or more pairs
+  as uplift.py: every pair under 122, all sizes: 1100 people, p10 50.1 median 72.1 p90 90.2
+  as uplift.py: every pair under 122, large groups: 1020 people, p10 50.2 median 72.1 p90 90.0
+  holders' pairs under 152, others' under 122, all sizes: 1127 people, p10 51.0 median 73.0 p90 92.0
+  holders' pairs under 152, others' under 122, large groups: 1045 people, p10 51.0 median 73.0 p90 92.0
+holder accounts measured by uplift.py's rule (every pair under 122, 30 or more): 66 of 104, median 84.9; the other 38 take the default 72
+
+-- the two abilities' pairs at 130% or more, by where they sit
+Werewolf Berserker Bleed: 4926 pairs at 130% or more; holders' up to 156.5: 91.8%, holders' above 156.5: 8.0%, others': 0.2%
+Hemorrhaging: 5917 pairs at 130% or more; holders' up to 156.5: 75.0%, holders' above 156.5: 15.1%, others': 9.9%

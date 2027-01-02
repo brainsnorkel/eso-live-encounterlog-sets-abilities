@@ -1,0 +1,460 @@
+own critical damage known for 1100 people; for 92 holders
+
+== 12 vet trial, boss hits (1175 fights) ==
+                                        effect   kind reach factor realized    lo    hi  full model model_own5 chain_big_first chain_small_first at_measured pooled measured_share flat_share
+(the group's critical damage effects together)   crit 95.0% 1.1691    10.9% 10.1% 11.8% 10.9% 10.9%      10.0%            9.2%              9.0%         NaN    NaN            NaN        NaN
+                                  Major Breach armour 93.3% 1.1160    10.6% 10.2% 11.1% 11.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                    Major Brutality or Sorcery person 93.4% 1.0888     8.2%  8.1%  8.3%  8.8%   NaN        NaN             NaN               NaN         NaN   9.1%          66.2%      12.2%
+                                  Minor Breach armour 97.5% 1.0552     5.4%  5.2%  5.6%  5.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Major Vulnerability  taken 46.9% 1.0941     4.2%  3.8%  4.6%  9.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Minor Vulnerability  taken 89.1% 1.0473     4.2%  4.0%  4.3%  4.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Major Courage person 78.6% 1.0512     4.0%  3.8%  4.1%  5.1%   NaN        NaN             NaN               NaN         NaN   4.3%          65.0%      12.7%
+                    Minor Brutality or Sorcery person 83.7% 1.0477     3.9%  3.6%  4.2%  4.8%   NaN        NaN             NaN               NaN         NaN   4.1%          65.5%      11.2%
+                    Minor Savagery or Prophecy chance 92.7% 1.0435     3.7%  3.6%  3.9%  4.1%   NaN        NaN             NaN               NaN        4.5%    NaN            NaN        NaN
+              Fated Fortune (the player's own)   crit 49.7% 1.0996     3.5%  3.2%  3.8%  7.5%  1.5%       1.3%             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Major Slayer person 41.3% 1.0675     2.7%  2.4%  2.9%  6.8%   NaN        NaN             NaN               NaN         NaN   2.7%          66.5%       0.0%
+                                 Minor Berserk person 77.6% 1.0331     2.5%  2.5%  2.6%  3.3%   NaN        NaN             NaN               NaN         NaN   2.7%          61.4%       3.0%
+                                   Major Force   crit 57.3% 1.0526     2.1%  1.9%  2.3%  4.3%  2.8%       2.3%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Lucent Echoes   crit 78.7% 1.0330     1.9%  1.7%  2.0%  2.5%  2.2%       1.9%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Major Berserk person 31.0% 1.0602     1.8%  1.5%  2.1%  6.2%   NaN        NaN             NaN               NaN         NaN   1.9%          55.3%       1.0%
+                                 Minor Courage person 51.0% 1.0355     1.8%  1.6%  2.0%  3.5%   NaN        NaN             NaN               NaN         NaN   1.5%          65.4%       7.2%
+                                       Crusher armour 68.1% 1.0262     1.8%  1.6%  1.9%  2.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Pearlescent Ward person 73.3% 1.0190     1.4%  1.3%  1.5%  1.9%   NaN        NaN             NaN               NaN         NaN   1.5%          65.7%      12.3%
+                                 Minor Brittle   crit 65.0% 1.0286     1.3%  1.2%  1.4%  2.4%  1.5%       1.3%             NaN               NaN         NaN    NaN            NaN        NaN
+                              Powerful Assault person 37.6% 1.0355     1.3%  1.1%  1.5%  3.6%   NaN        NaN             NaN               NaN         NaN   1.3%          68.4%      12.2%
+                                Roar of Alkosh armour 20.7% 1.0628     1.2%  0.8%  1.6%  6.9%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                Minor Force (the player's own)   crit 47.5% 1.0328     1.1%  1.0%  1.2%  2.5%  1.1%        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Bright Harbinger person 28.4% 1.0406     1.1%  0.9%  1.4%  4.0%   NaN        NaN             NaN               NaN         NaN   1.1%          32.8%       0.0%
+                                   Off Balance person 30.1% 1.0383     1.1%  1.0%  1.2%  3.8%   NaN        NaN             NaN               NaN         NaN   1.1%          71.5%      12.5%
+                                 Touch of Z'en  taken 23.4% 1.0386     0.9%  0.6%  1.1%  4.0%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+            Aggressive Horn (the larger pools)   horn 38.1% 1.0229     0.9%  0.7%  1.0%  2.3%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                            Calculated Defense person 32.6% 1.0265     0.8%  0.6%  1.1%  2.7%   NaN        NaN             NaN               NaN         NaN   0.8%          41.9%      13.1%
+                                 Major Brittle   crit 31.1% 1.0387     0.8%  0.6%  1.0%  3.9%  1.2%       0.9%             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Runic Sunder armour 18.9% 1.0301     0.6%  0.4%  0.7%  2.6%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                Magical Banner person 19.4% 1.0276     0.5%  0.4%  0.7%  2.7%   NaN        NaN             NaN               NaN         NaN   0.6%          57.7%      27.7%
+                                   Tremorscale armour 12.9% 1.0282     0.4%  0.3%  0.5%  2.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                    Heat Shock person 20.6% 1.0164     0.3%  0.3%  0.4%  1.6%   NaN        NaN             NaN               NaN         NaN   0.4%          60.5%      31.6%
+                             Standard of Might person 11.9% 1.0277     0.3%  0.2%  0.4%  3.0%   NaN        NaN             NaN               NaN         NaN   0.4%          48.4%      22.1%
+                               Traumatic Burns person 59.6% 1.0055     0.3%  0.3%  0.4%  0.4%   NaN        NaN             NaN               NaN         NaN   0.3%            NaN        NaN
+                                  Exploitation armour  9.0% 1.0304     0.3%  0.1%  0.4%  3.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Aura of Pride person  9.7% 1.0265     0.3%  0.2%  0.3%  2.8%   NaN        NaN             NaN               NaN         NaN   0.3%          65.4%      20.1%
+                           Crimson Oath's Rive armour  6.0% 1.0337     0.2%  0.1%  0.3%  3.2%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                            Resonating Glyphic person  7.5% 1.0178     0.1%  0.1%  0.2%  1.7%   NaN        NaN             NaN               NaN         NaN   0.1%          66.9%      11.6%
+               Minor Force (from someone else)   crit  3.8% 1.0317     0.1%  0.1%  0.1%  2.1%  0.1%       0.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                                Crystal Weapon armour  6.3% 1.0141     0.1%  0.0%  0.1%  1.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                             Shattering Banner person  1.6% 1.0417     0.1%  0.0%  0.1%  4.2%   NaN        NaN             NaN               NaN         NaN   0.1%          29.5%       0.0%
+                              Shattering Knife person 17.1% 1.0011     0.0%  0.0%  0.0%  0.1%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                Flame Weakness   crit  0.7% 1.0275     0.0%  0.0%  0.0%  2.0%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                                Frost Weakness   crit  0.7% 1.0230     0.0%  0.0%  0.0%  1.5%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                                Shock Weakness   crit  0.5% 1.0225     0.0%  0.0%  0.0%  1.7%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                                Chilling Knife person  3.6% 1.0016     0.0%  0.0%  0.0%  0.0%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                      Behemoth's Vulnerability person  0.9% 1.0062     0.0%  0.0%  0.0%  0.2%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                  Bloody Knife person  0.8% 1.0000     0.0%  0.0%  0.0%  0.0%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                Venomous Knife person  0.4% 1.0000     0.0%  0.0%  0.0%  0.0%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+  placebos through the same arithmetic: 26 effects; 'added' from 0.00% to 0.14% (the largest: Minor Endurance 0.14%, Minor Maim 0.12%, Minor Resolve 0.09%); pooled, without the ability step: up to 0.14%
+
+== 12 vet trial, all hits (3431 fights) ==
+                                        effect   kind reach factor realized   lo    hi  full model model_own5 chain_big_first chain_small_first at_measured pooled measured_share flat_share
+(the group's critical damage effects together)   crit 92.8% 1.1565     9.8% 9.1% 10.5%  9.8%  9.8%       9.1%            8.3%              8.1%         NaN    NaN            NaN        NaN
+                                  Major Breach armour 82.6% 1.1217     9.8% 9.4% 10.1% 12.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                    Major Brutality or Sorcery person 93.9% 1.0904     8.4% 8.3%  8.5%  8.9%   NaN        NaN             NaN               NaN         NaN   9.2%          67.5%      10.0%
+                                  Minor Breach armour 90.6% 1.0593     5.3% 5.2%  5.4%  6.1%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                    Minor Brutality or Sorcery person 84.3% 1.0484     4.0% 3.8%  4.2%  4.8%   NaN        NaN             NaN               NaN         NaN   4.2%          66.9%       9.5%
+                                 Major Courage person 76.8% 1.0523     3.9% 3.8%  4.1%  5.2%   NaN        NaN             NaN               NaN         NaN   4.2%          66.2%      10.6%
+                    Minor Savagery or Prophecy chance 91.7% 1.0426     3.6% 3.4%  3.7%  4.0%   NaN        NaN             NaN               NaN        4.3%    NaN            NaN        NaN
+                           Minor Vulnerability  taken 75.7% 1.0477     3.6% 3.5%  3.7%  4.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+              Fated Fortune (the player's own)   crit 51.0% 1.0950     3.5% 3.2%  3.7%  7.0%  1.8%       1.6%             NaN               NaN         NaN    NaN            NaN        NaN
+                           Major Vulnerability  taken 37.0% 1.0948     3.3% 3.0%  3.6%  9.6%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Minor Berserk person 77.0% 1.0332     2.5% 2.5%  2.6%  3.3%   NaN        NaN             NaN               NaN         NaN   2.7%          62.8%       2.5%
+                                  Major Slayer person 36.0% 1.0679     2.3% 2.1%  2.6%  6.8%   NaN        NaN             NaN               NaN         NaN   2.4%          66.2%       0.0%
+                                   Major Force   crit 53.7% 1.0590     2.2% 2.0%  2.4%  4.7%  2.9%       2.5%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Lucent Echoes   crit 77.4% 1.0362     2.0% 1.8%  2.2%  2.7%  2.4%       2.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Minor Courage person 49.0% 1.0357     1.7% 1.6%  1.9%  3.5%   NaN        NaN             NaN               NaN         NaN   1.5%          65.8%       6.4%
+                                 Major Berserk person 25.6% 1.0607     1.5% 1.3%  1.7%  6.2%   NaN        NaN             NaN               NaN         NaN   1.6%          55.0%       0.8%
+                                       Crusher armour 50.9% 1.0276     1.4% 1.3%  1.5%  3.2%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Pearlescent Ward person 71.3% 1.0194     1.4% 1.3%  1.5%  1.9%   NaN        NaN             NaN               NaN         NaN   1.5%          66.6%      10.3%
+                                Roar of Alkosh armour 17.6% 1.0739     1.2% 0.9%  1.5%  8.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Powerful Assault person 34.3% 1.0360     1.2% 1.1%  1.4%  3.6%   NaN        NaN             NaN               NaN         NaN   1.2%          69.1%      10.4%
+                                   Off Balance person 30.7% 1.0402     1.2% 1.1%  1.3%  4.0%   NaN        NaN             NaN               NaN         NaN   1.1%          72.4%      11.3%
+                Minor Force (the player's own)   crit 44.3% 1.0364     1.2% 1.1%  1.2%  2.7%  1.2%        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Minor Brittle   crit 51.3% 1.0296     1.1% 1.0%  1.2%  2.5%  1.2%       1.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                              Bright Harbinger person 24.2% 1.0404     0.9% 0.7%  1.2%  4.0%   NaN        NaN             NaN               NaN         NaN   0.9%          32.1%       0.0%
+                            Calculated Defense person 30.3% 1.0267     0.8% 0.6%  1.0%  2.7%   NaN        NaN             NaN               NaN         NaN   0.8%          41.6%      11.0%
+            Aggressive Horn (the larger pools)   horn 30.6% 1.0229     0.7% 0.6%  0.8%  2.3%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Major Brittle   crit 23.2% 1.0399     0.6% 0.5%  0.8%  4.2%  0.9%       0.7%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Touch of Z'en  taken 15.6% 1.0373     0.6% 0.4%  0.7%  3.9%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                Magical Banner person 18.8% 1.0283     0.5% 0.4%  0.6%  2.8%   NaN        NaN             NaN               NaN         NaN   0.6%          58.6%      25.5%
+                                  Runic Sunder armour 15.9% 1.0329     0.5% 0.4%  0.7%  3.1%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Exploitation armour  9.0% 1.0418     0.4% 0.2%  0.5%  4.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                   Tremorscale armour 10.2% 1.0315     0.3% 0.2%  0.4%  3.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                               Traumatic Burns person 53.7% 1.0058     0.3% 0.2%  0.4%  0.5%   NaN        NaN             NaN               NaN         NaN   0.3%            NaN        NaN
+                                 Aura of Pride person 10.7% 1.0276     0.3% 0.2%  0.4%  2.9%   NaN        NaN             NaN               NaN         NaN   0.3%          67.4%      16.0%
+                             Standard of Might person  8.8% 1.0283     0.2% 0.2%  0.3%  3.0%   NaN        NaN             NaN               NaN         NaN   0.3%          48.1%      20.8%
+                                    Heat Shock person 13.0% 1.0163     0.2% 0.2%  0.3%  1.5%   NaN        NaN             NaN               NaN         NaN   0.3%          60.2%      32.1%
+                           Crimson Oath's Rive armour  5.4% 1.0366     0.2% 0.1%  0.3%  3.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                            Resonating Glyphic person  5.4% 1.0179     0.1% 0.1%  0.1%  1.8%   NaN        NaN             NaN               NaN         NaN   0.1%          67.6%      10.1%
+               Minor Force (from someone else)   crit  3.6% 1.0321     0.1% 0.0%  0.1%  2.2%  0.1%       0.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                                Crystal Weapon armour  4.3% 1.0146     0.1% 0.0%  0.1%  1.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                             Shattering Banner person  1.4% 1.0416     0.1% 0.0%  0.1%  4.2%   NaN        NaN             NaN               NaN         NaN   0.1%          28.3%       0.0%
+                      Behemoth's Vulnerability person  3.1% 1.0055     0.0% 0.0%  0.0%  0.2%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                              Shattering Knife person 13.8% 1.0012     0.0% 0.0%  0.0%  0.1%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                Flame Weakness   crit  0.6% 1.0276     0.0% 0.0%  0.0%  2.0%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                                Frost Weakness   crit  0.6% 1.0221     0.0% 0.0%  0.0%  1.4%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                                Shock Weakness   crit  0.4% 1.0225     0.0% 0.0%  0.0%  1.7%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                                Chilling Knife person  3.0% 1.0018     0.0% 0.0%  0.0%  0.0%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                  Bloody Knife person  0.5% 1.0000     0.0% 0.0%  0.0%  0.0%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                Venomous Knife person  0.3% 1.0000     0.0% 0.0%  0.0%  0.0%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+  placebos through the same arithmetic: 27 effects; 'added' from 0.00% to 0.13% (the largest: Minor Endurance 0.13%, Minor Maim 0.11%, Minor Resolve 0.09%); pooled, without the ability step: up to 0.13%
+
+== 2-4 vet, boss hits (441 fights) ==
+                                        effect   kind reach factor realized    lo    hi  full model model_own5 chain_big_first chain_small_first at_measured pooled measured_share flat_share
+                                  Major Breach armour 87.4% 1.1463    12.6% 12.1% 13.0% 14.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                    Major Brutality or Sorcery person 83.7% 1.0882     7.2%  6.9%  7.6%  8.7%   NaN        NaN             NaN               NaN         NaN   8.6%          43.6%       6.6%
+                                  Minor Breach armour 89.6% 1.0689     6.1%  6.0%  6.3%  6.9%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+              Fated Fortune (the player's own)   crit 61.6% 1.1256     5.3%  4.7%  5.8%  8.6%  2.6%       2.5%             NaN               NaN         NaN    NaN            NaN        NaN
+(the group's critical damage effects together)   crit 70.4% 1.0953     4.4%  3.4%  5.4%  4.4%  4.4%       4.1%            3.8%              4.1%         NaN    NaN            NaN        NaN
+                    Minor Brutality or Sorcery person 68.1% 1.0457     3.1%  2.4%  3.6%  4.6%   NaN        NaN             NaN               NaN         NaN   3.2%          37.8%       9.2%
+                                 Major Courage person 49.3% 1.0642     3.1%  2.2%  3.8%  6.3%   NaN        NaN             NaN               NaN         NaN   3.1%          41.5%       7.8%
+                    Minor Savagery or Prophecy chance 80.2% 1.0396     2.9%  2.5%  3.4%  3.8%   NaN        NaN             NaN               NaN        4.3%    NaN            NaN        NaN
+                           Major Vulnerability  taken 27.4% 1.0974     2.5%  2.0%  2.9%  9.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Minor Vulnerability  taken 50.5% 1.0486     2.4%  2.0%  2.8%  4.9%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                       Crusher armour 57.0% 1.0404     2.3%  2.0%  2.5%  4.3%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Minor Berserk person 59.0% 1.0369     2.1%  1.9%  2.4%  3.7%   NaN        NaN             NaN               NaN         NaN   2.3%          49.6%       0.0%
+                                 Lucent Echoes   crit 55.7% 1.0539     2.0%  1.5%  2.5%  3.8%  2.0%       1.9%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Minor Brittle   crit 32.0% 1.0460     1.0%  0.8%  1.3%  3.5%  1.0%       0.9%             NaN               NaN         NaN    NaN            NaN        NaN
+                              Powerful Assault person 21.8% 1.0444     0.9%  0.5%  1.4%  4.4%   NaN        NaN             NaN               NaN         NaN   1.0%          40.8%       8.5%
+                                 Minor Courage person 21.4% 1.0375     0.8%  0.5%  1.1%  3.7%   NaN        NaN             NaN               NaN         NaN   0.8%          37.9%       6.6%
+                Minor Force (the player's own)   crit 23.3% 1.0470     0.8%  0.6%  1.0%  3.3%  0.8%        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Runic Sunder armour 15.8% 1.0377     0.6%  0.3%  0.9%  3.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Bright Harbinger person 10.6% 1.0566     0.6%  0.2%  1.1%  5.5%   NaN        NaN             NaN               NaN         NaN   0.6%            NaN        NaN
+                                   Major Force   crit 13.1% 1.0502     0.4%  0.3%  0.6%  3.5%  0.8%       0.7%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Major Berserk person  6.9% 1.0694     0.4%  0.2%  0.7%  6.9%   NaN        NaN             NaN               NaN         NaN   0.5%          29.2%       0.0%
+                                  Major Slayer person  5.7% 1.0793     0.4%  0.2%  0.7%  7.9%   NaN        NaN             NaN               NaN         NaN   0.4%            NaN        NaN
+                           Crimson Oath's Rive armour  7.7% 1.0560     0.4%  0.0%  0.9%  5.6%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Pearlescent Ward person 17.5% 1.0178     0.3%  0.2%  0.5%  1.8%   NaN        NaN             NaN               NaN         NaN   0.3%          41.0%       5.7%
+            Aggressive Horn (the larger pools)   horn 13.1% 1.0229     0.3%  0.2%  0.4%  2.3%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                   Tremorscale armour  5.9% 1.0374     0.2%  0.1%  0.4%  3.9%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                Magical Banner person  6.4% 1.0303     0.2%  0.0%  0.4%  3.1%   NaN        NaN             NaN               NaN         NaN   0.2%          23.2%      12.3%
+                               Traumatic Burns person 16.0% 1.0115     0.2%  0.1%  0.3%  0.7%   NaN        NaN             NaN               NaN         NaN   0.2%            NaN        NaN
+                                 Major Brittle   crit  3.5% 1.0710     0.2%  0.0%  0.3%  5.0%  0.2%       0.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Touch of Z'en  taken  7.7% 1.0188     0.1%  0.0%  0.3%  1.9%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                   Off Balance person 12.8% 1.0118     0.1%  0.1%  0.2%  0.9%   NaN        NaN             NaN               NaN         NaN   0.1%            NaN        NaN
+                            Calculated Defense person  3.3% 1.0301     0.1%  0.0%  0.3%  3.2%   NaN        NaN             NaN               NaN         NaN   0.1%            NaN        NaN
+                             Standard of Might person  2.2% 1.0359     0.1%  0.0%  0.1%  3.7%   NaN        NaN             NaN               NaN         NaN   0.1%            NaN        NaN
+               Minor Force (from someone else)   crit  3.5% 1.0301     0.1%  0.0%  0.2%  2.3%  0.1%       0.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Exploitation armour  1.0% 1.0677     0.1%  0.0%  0.2%  6.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                    Heat Shock person  1.8% 1.0354     0.1%  0.0%  0.1%  5.3%   NaN        NaN             NaN               NaN         NaN   0.1%            NaN        NaN
+                                 Aura of Pride person  0.8% 1.0344     0.0%  0.0%  0.1%  3.5%   NaN        NaN             NaN               NaN         NaN   0.0%          39.7%      10.1%
+                              Shattering Knife person  2.6% 1.0040     0.0%  0.0%  0.0%  0.3%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+  placebos through the same arithmetic: 24 effects; 'added' from 0.00% to 0.31% (the largest: Minor Heroism 0.31%, Minor Maim 0.07%, Minor Resolve 0.05%); pooled, without the ability step: up to 0.31%
+
+== 2-4 vet, all hits (2206 fights) ==
+                                        effect   kind reach factor realized   lo    hi  full model model_own5 chain_big_first chain_small_first at_measured pooled measured_share flat_share
+                                  Major Breach armour 71.8% 1.1499    10.3% 9.7% 10.9% 15.2%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                    Major Brutality or Sorcery person 86.7% 1.0848     7.2% 6.9%  7.5%  8.4%   NaN        NaN             NaN               NaN         NaN   8.9%          47.5%       4.8%
+              Fated Fortune (the player's own)   crit 64.8% 1.1277     5.7% 5.2%  6.3%  8.8%  2.9%       2.7%             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Minor Breach armour 69.3% 1.0706     4.8% 4.6%  5.0%  7.2%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+(the group's critical damage effects together)   crit 70.2% 1.0872     4.0% 3.3%  4.7%  4.0%  4.0%       3.8%            3.4%              3.6%         NaN    NaN            NaN        NaN
+                                 Major Courage person 50.2% 1.0619     3.0% 2.4%  3.6%  6.1%   NaN        NaN             NaN               NaN         NaN   3.1%          45.7%       5.5%
+                    Minor Savagery or Prophecy chance 81.1% 1.0395     3.0% 2.4%  3.4%  3.8%   NaN        NaN             NaN               NaN        4.3%    NaN            NaN        NaN
+                    Minor Brutality or Sorcery person 65.2% 1.0443     2.8% 2.3%  3.3%  4.5%   NaN        NaN             NaN               NaN         NaN   3.1%          42.5%       6.6%
+                                 Minor Berserk person 60.8% 1.0359     2.1% 2.0%  2.3%  3.6%   NaN        NaN             NaN               NaN         NaN   2.4%          53.6%       0.0%
+                                 Lucent Echoes   crit 56.7% 1.0542     2.1% 1.6%  2.5%  3.8%  2.1%       2.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                           Minor Vulnerability  taken 33.9% 1.0488     1.6% 1.4%  1.8%  4.9%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Major Vulnerability  taken 17.1% 1.0975     1.5% 1.3%  1.8%  9.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                       Crusher armour 36.8% 1.0409     1.5% 1.3%  1.6%  4.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                Minor Force (the player's own)   crit 25.3% 1.0487     0.9% 0.7%  1.1%  3.4%  0.9%        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Minor Courage person 23.2% 1.0355     0.8% 0.6%  1.0%  3.6%   NaN        NaN             NaN               NaN         NaN   0.9%          39.5%       4.8%
+                              Powerful Assault person 18.2% 1.0434     0.8% 0.5%  1.1%  4.3%   NaN        NaN             NaN               NaN         NaN   0.8%          44.7%       6.4%
+                                 Minor Brittle   crit 22.9% 1.0452     0.7% 0.6%  0.9%  3.4%  0.7%       0.7%             NaN               NaN         NaN    NaN            NaN        NaN
+                              Bright Harbinger person  8.7% 1.0574     0.5% 0.1%  0.9%  5.5%   NaN        NaN             NaN               NaN         NaN   0.5%            NaN        NaN
+                                  Runic Sunder armour 11.9% 1.0397     0.5% 0.3%  0.7%  4.3%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                   Major Force   crit 11.4% 1.0500     0.4% 0.3%  0.5%  3.5%  0.7%       0.6%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Major Berserk person  4.7% 1.0689     0.3% 0.2%  0.5%  6.9%   NaN        NaN             NaN               NaN         NaN   0.3%          28.3%       0.0%
+                                  Major Slayer person  3.7% 1.0792     0.3% 0.1%  0.4%  7.9%   NaN        NaN             NaN               NaN         NaN   0.3%            NaN        NaN
+                                   Tremorscale armour  6.6% 1.0382     0.2% 0.1%  0.4%  4.1%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Pearlescent Ward person 13.8% 1.0173     0.2% 0.1%  0.3%  1.7%   NaN        NaN             NaN               NaN         NaN   0.3%          40.8%       4.8%
+            Aggressive Horn (the larger pools)   horn  9.8% 1.0229     0.2% 0.2%  0.3%  2.3%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Crimson Oath's Rive armour  4.2% 1.0562     0.2% 0.0%  0.5%  6.2%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                Magical Banner person  5.1% 1.0336     0.2% 0.0%  0.3%  3.4%   NaN        NaN             NaN               NaN         NaN   0.2%          26.8%      10.0%
+                               Traumatic Burns person 12.6% 1.0123     0.1% 0.0%  0.3%  0.8%   NaN        NaN             NaN               NaN         NaN   0.1%            NaN        NaN
+                                 Major Brittle   crit  2.7% 1.0709     0.1% 0.0%  0.3%  5.1%  0.1%       0.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                                   Off Balance person  8.8% 1.0132     0.1% 0.0%  0.2%  0.9%   NaN        NaN             NaN               NaN         NaN   0.1%            NaN        NaN
+                            Calculated Defense person  3.5% 1.0303     0.1% 0.0%  0.3%  3.2%   NaN        NaN             NaN               NaN         NaN   0.1%            NaN        NaN
+               Minor Force (from someone else)   crit  3.6% 1.0310     0.1% 0.0%  0.2%  2.3%  0.1%       0.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Touch of Z'en  taken  4.2% 1.0164     0.1% 0.0%  0.1%  1.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Exploitation armour  1.0% 1.0677     0.1% 0.0%  0.2%  6.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                             Standard of Might person  1.3% 1.0357     0.0% 0.0%  0.1%  3.6%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                    Heat Shock person  1.2% 1.0374     0.0% 0.0%  0.1%  5.3%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                 Aura of Pride person  1.2% 1.0337     0.0% 0.0%  0.1%  3.4%   NaN        NaN             NaN               NaN         NaN   0.0%          44.5%       5.2%
+                              Shattering Knife person  1.9% 1.0039     0.0% 0.0%  0.0%  0.3%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+  placebos through the same arithmetic: 25 effects; 'added' from 0.00% to 0.28% (the largest: Minor Heroism 0.28%, Minor Maim 0.05%, Minor Resolve 0.05%); pooled, without the ability step: up to 0.28%
+
+== 2-4 normal, boss hits (102 fights) ==
+                                        effect   kind reach factor realized   lo    hi  full model model_own5 chain_big_first chain_small_first at_measured pooled measured_share flat_share
+                                  Major Breach armour 64.8% 1.1524     9.4% 6.4% 11.7% 15.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                    Major Brutality or Sorcery person 86.8% 1.0803     6.8% 6.4%  7.3%  7.9%   NaN        NaN             NaN               NaN         NaN   9.0%          24.7%      25.2%
+                                  Minor Breach armour 77.9% 1.0744     5.7% 5.4%  6.1%  7.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Minor Vulnerability  taken 55.4% 1.0498     2.7% 2.0%  3.2%  5.0%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+              Fated Fortune (the player's own)   crit 33.0% 1.1318     2.6% 1.5%  3.7%  8.0%  1.4%       1.3%             NaN               NaN         NaN    NaN            NaN        NaN
+(the group's critical damage effects together)   crit 58.9% 1.0642     2.0% 1.4%  2.6%  2.0%  2.0%       2.0%            2.4%              2.5%         NaN    NaN            NaN        NaN
+                                 Minor Brittle   crit 50.2% 1.0734     2.0% 1.3%  2.6%  4.0%  1.5%       1.4%             NaN               NaN         NaN    NaN            NaN        NaN
+                    Minor Savagery or Prophecy chance 55.7% 1.0395     1.7% 1.1%  2.6%  3.3%   NaN        NaN             NaN               NaN        2.5%    NaN            NaN        NaN
+                                 Minor Berserk person 43.2% 1.0360     1.5% 1.2%  1.9%  3.5%   NaN        NaN             NaN               NaN         NaN   1.8%          26.6%       0.0%
+                Minor Force (the player's own)   crit 38.2% 1.0513     1.3% 0.9%  1.9%  3.2%  1.3%        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Major Courage person 21.6% 1.0549     1.1% 0.5%  1.9%  5.5%   NaN        NaN             NaN               NaN         NaN   1.3%          13.2%      25.9%
+                    Minor Brutality or Sorcery person 20.3% 1.0418     0.8% 0.3%  1.5%  4.2%   NaN        NaN             NaN               NaN         NaN   1.0%          16.1%      25.0%
+                                 Major Berserk person  9.9% 1.0713     0.7% 0.2%  1.3%  7.0%   NaN        NaN             NaN               NaN         NaN   0.7%           0.3%       0.0%
+                                       Crusher armour 13.8% 1.0401     0.5% 0.1%  1.0%  5.0%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Major Vulnerability  taken  5.4% 1.0979     0.5% 0.0%  1.3%  9.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Minor Courage person 15.4% 1.0314     0.5% 0.2%  0.7%  3.3%   NaN        NaN             NaN               NaN         NaN   0.5%          16.3%      18.5%
+                                    Heat Shock person  3.8% 1.0617     0.2% 0.0%  0.7%  5.7%   NaN        NaN             NaN               NaN         NaN   0.2%            NaN        NaN
+                                 Lucent Echoes   crit  6.3% 1.0636     0.2% 0.0%  0.7%  3.3%  0.2%       0.2%             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Exploitation armour  2.9% 1.0677     0.2% 0.0%  0.6%  6.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Crimson Oath's Rive armour  3.3% 1.0521     0.2% 0.0%  0.5%  5.5%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Major Brittle   crit  3.4% 1.0746     0.1% 0.0%  0.4%  4.7%  0.2%       0.2%             NaN               NaN         NaN    NaN            NaN        NaN
+                              Powerful Assault person  3.3% 1.0406     0.1% 0.0%  0.4%  4.0%   NaN        NaN             NaN               NaN         NaN   0.1%          19.7%      16.4%
+                                   Major Force   crit  3.2% 1.0492     0.1% 0.0%  0.2%  3.0%  0.2%       0.2%             NaN               NaN         NaN    NaN            NaN        NaN
+                            Calculated Defense person  2.8% 1.0338     0.1% 0.0%  0.3%  3.2%   NaN        NaN             NaN               NaN         NaN   0.1%            NaN        NaN
+            Aggressive Horn (the larger pools)   horn  3.7% 1.0229     0.1% 0.0%  0.2%  2.3%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Pearlescent Ward person  4.8% 1.0142     0.1% 0.0%  0.2%  1.5%   NaN        NaN             NaN               NaN         NaN   0.1%          10.3%      63.5%
+                              Bright Harbinger person  0.5% 1.0538     0.0% 0.0%  0.1%  5.8%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                             Standard of Might person  0.7% 1.0354     0.0% 0.0%  0.1%  3.6%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                               Traumatic Burns person  8.4% 1.0029     0.0% 0.0%  0.1%  0.2%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                   Off Balance person 10.4% 1.0006     0.0% 0.0%  0.0%  0.3%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                 Aura of Pride person  0.2% 1.0168     0.0% 0.0%  0.0%  3.1%   NaN        NaN             NaN               NaN         NaN   0.0%           0.9%      55.5%
+               Minor Force (from someone else)   crit  0.3% 1.0418     0.0% 0.0%  0.0%  2.1%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+  placebos through the same arithmetic: 24 effects; 'added' from 0.00% to 0.16% (the largest: Minor Heroism 0.16%, Minor Cowardice 0.07%, Minor Maim 0.05%); pooled, without the ability step: up to 0.16%
+
+== 2-4 normal, all hits (1986 fights) ==
+                                        effect   kind reach factor realized   lo   hi  full model model_own5 chain_big_first chain_small_first at_measured pooled measured_share flat_share
+                    Major Brutality or Sorcery person 89.8% 1.0820     7.2% 6.8% 7.6%  8.1%   NaN        NaN             NaN               NaN         NaN   9.4%          26.7%      21.0%
+                                  Major Breach armour 31.1% 1.1548     4.3% 2.9% 5.8% 16.0%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Minor Breach armour 48.0% 1.0773     3.6% 3.3% 3.9%  7.9%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+              Fated Fortune (the player's own)   crit 37.1% 1.1197     2.8% 1.7% 4.1%  7.9%  1.7%       1.6%             NaN               NaN         NaN    NaN            NaN        NaN
+                    Minor Savagery or Prophecy chance 66.0% 1.0385     2.1% 1.5% 2.8%  3.3%   NaN        NaN             NaN               NaN        3.1%    NaN            NaN        NaN
+                                 Minor Berserk person 46.9% 1.0353     1.6% 1.3% 1.9%  3.5%   NaN        NaN             NaN               NaN         NaN   1.9%          30.1%       0.0%
+                           Minor Vulnerability  taken 32.0% 1.0498     1.5% 1.2% 1.9%  5.0%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Minor Brittle   crit 33.7% 1.0762     1.4% 0.8% 1.9%  4.2%  1.0%       1.0%             NaN               NaN         NaN    NaN            NaN        NaN
+(the group's critical damage effects together)   crit 39.6% 1.0580     1.2% 0.9% 1.6%  1.2%  1.2%       1.2%            1.6%              1.6%         NaN    NaN            NaN        NaN
+                Minor Force (the player's own)   crit 30.9% 1.0504     1.1% 0.7% 1.6%  3.3%  1.1%        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Major Courage person 17.3% 1.0562     0.9% 0.3% 1.8%  5.7%   NaN        NaN             NaN               NaN         NaN   1.0%           9.9%      28.5%
+                                 Minor Courage person 23.6% 1.0328     0.8% 0.5% 1.1%  3.4%   NaN        NaN             NaN               NaN         NaN   0.8%          20.5%       8.4%
+                    Minor Brutality or Sorcery person 17.6% 1.0436     0.7% 0.2% 1.4%  4.3%   NaN        NaN             NaN               NaN         NaN   0.8%          32.9%      10.2%
+                                 Major Berserk person  8.8% 1.0719     0.6% 0.1% 1.2%  6.9%   NaN        NaN             NaN               NaN         NaN   0.6%           0.7%       0.0%
+                           Major Vulnerability  taken  2.5% 1.0977     0.2% 0.0% 0.6%  9.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                       Crusher armour  4.1% 1.0431     0.2% 0.0% 0.4%  5.7%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                 Lucent Echoes   crit  5.2% 1.0625     0.2% 0.0% 0.5%  3.5%  0.1%       0.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                                  Exploitation armour  2.2% 1.0677     0.1% 0.0% 0.4%  6.8%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                           Crimson Oath's Rive armour  1.0% 1.0555     0.0% 0.0% 0.2%  6.4%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                                    Heat Shock person  0.7% 1.0607     0.0% 0.0% 0.1%  5.7%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                            Calculated Defense person  1.1% 1.0335     0.0% 0.0% 0.1%  3.2%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                              Powerful Assault person  0.9% 1.0422     0.0% 0.0% 0.1%  4.2%   NaN        NaN             NaN               NaN         NaN   0.0%          19.7%      13.1%
+                                 Major Brittle   crit  0.7% 1.0762     0.0% 0.0% 0.1%  5.0%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+                                   Major Force   crit  1.0% 1.0491     0.0% 0.0% 0.1%  3.1%  0.1%       0.1%             NaN               NaN         NaN    NaN            NaN        NaN
+                              Bright Harbinger person  0.4% 1.0544     0.0% 0.0% 0.1%  5.8%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+            Aggressive Horn (the larger pools)   horn  0.8% 1.0229     0.0% 0.0% 0.0%  2.3%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                              Pearlescent Ward person  1.3% 1.0146     0.0% 0.0% 0.1%  1.6%   NaN        NaN             NaN               NaN         NaN   0.0%          10.6%      59.7%
+                               Traumatic Burns person  4.0% 1.0027     0.0% 0.0% 0.0%  0.2%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                   Tremorscale armour  0.2% 1.0387     0.0% 0.0% 0.0%  4.2%   NaN        NaN             NaN               NaN         NaN    NaN            NaN        NaN
+                             Standard of Might person  0.1% 1.0357     0.0% 0.0% 0.0%  3.6%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                   Off Balance person  6.6% 1.0007     0.0% 0.0% 0.0%  0.3%   NaN        NaN             NaN               NaN         NaN   0.0%            NaN        NaN
+                                 Aura of Pride person  0.1% 1.0289     0.0% 0.0% 0.0%  3.2%   NaN        NaN             NaN               NaN         NaN   0.0%           5.5%      31.9%
+               Minor Force (from someone else)   crit  0.1% 1.0486     0.0% 0.0% 0.0%  2.3%  0.0%       0.0%             NaN               NaN         NaN    NaN            NaN        NaN
+  placebos through the same arithmetic: 25 effects; 'added' from 0.00% to 0.15% (the largest: Minor Heroism 0.15%, Minor Cowardice 0.07%, Minor Maim 0.03%); pooled, without the ability step: up to 0.15%
+
+12 vet trial, boss: critical hits are 73.8% of the damage; the group's points on a critical hit: damage-weighted mean 33.2, the player's own extra (Fated Fortune, own Minor Force) 11.0; share of critical damage at the cap by the model: 31.1% (with 5 more own points: 41.7%); everything followed, own extras too, added 15.7%
+12 vet trial, all: critical hits are 73.4% of the damage; the group's points on a critical hit: damage-weighted mean 29.4, the player's own extra (Fated Fortune, own Minor Force) 10.9; share of critical damage at the cap by the model: 24.8% (with 5 more own points: 33.6%); everything followed, own extras too, added 14.5%
+2-4 vet, boss: critical hits are 70.0% of the damage; the group's points on a critical hit: damage-weighted mean 13.0, the player's own extra (Fated Fortune, own Minor Force) 10.2; share of critical damage at the cap by the model: 7.6% (with 5 more own points: 9.8%); everything followed, own extras too, added 8.3%
+2-4 vet, boss: Roar of Alkosh stood on 0.68% of the damage and has too few pairs in groups of this size for a factor
+2-4 vet, boss: Crystal Weapon stood on 0.02% of the damage and has too few pairs in groups of this size for a factor
+2-4 vet, all: critical hits are 70.7% of the damage; the group's points on a critical hit: damage-weighted mean 11.7, the player's own extra (Fated Fortune, own Minor Force) 10.8; share of critical damage at the cap by the model: 6.0% (with 5 more own points: 7.9%); everything followed, own extras too, added 8.3%
+2-4 vet, all: Roar of Alkosh stood on 0.26% of the damage and has too few pairs in groups of this size for a factor
+2-4 vet, all: Crystal Weapon stood on 0.01% of the damage and has too few pairs in groups of this size for a factor
+2-4 normal, boss: critical hits are 61.4% of the damage; the group's points on a critical hit: damage-weighted mean 6.5, the player's own extra (Fated Fortune, own Minor Force) 8.6; share of critical damage at the cap by the model: 0.3% (with 5 more own points: 0.9%); everything followed, own extras too, added 4.9%
+2-4 normal, boss: Roar of Alkosh stood on 1.28% of the damage and has too few pairs in groups of this size for a factor
+2-4 normal, boss: Crystal Weapon stood on 0.79% of the damage and has too few pairs in groups of this size for a factor
+2-4 normal, all: critical hits are 63.5% of the damage; the group's points on a critical hit: damage-weighted mean 3.9, the player's own extra (Fated Fortune, own Minor Force) 8.3; share of critical damage at the cap by the model: 0.1% (with 5 more own points: 0.2%); everything followed, own extras too, added 4.1%
+2-4 normal, all: Roar of Alkosh stood on 0.90% of the damage and has too few pairs in groups of this size for a factor
+2-4 normal, all: Crystal Weapon stood on 0.20% of the damage and has too few pairs in groups of this size for a factor
+
+== armour effects: measured factor by the resistance the others had taken (the debuffs on the target, Exploitation on the attacker) ==
+  Crimson Oath's Rive    small all            1.0677
+  Crimson Oath's Rive    small 0-2000         1.0954
+  Crimson Oath's Rive    small 2000-5000      1.0008
+  Crimson Oath's Rive    small 5000-8000      1.0979
+  Crimson Oath's Rive    small 8000-11000     1.0643
+  Crimson Oath's Rive    small 11000-14000    1.0484
+  Crimson Oath's Rive    large all            1.0460
+  Crimson Oath's Rive    large 0-2000         1.0968
+  Crimson Oath's Rive    large 2000-5000      0.9784
+  Crimson Oath's Rive    large 5000-8000      1.0855
+  Crimson Oath's Rive    large 8000-11000     1.0688
+  Crimson Oath's Rive    large 11000-14000    1.0324
+  Crimson Oath's Rive    large 14000-         1.0039
+  Crusher                small all            1.0459
+  Crusher                small 0-2000         1.0652
+  Crusher                small 2000-5000      1.0594
+  Crusher                small 5000-8000      1.0535
+  Crusher                small 8000-11000     1.0434
+  Crusher                small 11000-14000    1.0273
+  Crusher                large all            1.0313
+  Crusher                large 0-2000         1.0594
+  Crusher                large 2000-5000      1.0520
+  Crusher                large 5000-8000      1.0485
+  Crusher                large 8000-11000     1.0382
+  Crusher                large 11000-14000    1.0246
+  Crusher                large 14000-         1.0094
+  Crystal Weapon         large all            1.0167
+  Crystal Weapon         large 2000-5000      1.0349
+  Crystal Weapon         large 5000-8000      1.0277
+  Crystal Weapon         large 8000-11000     1.0246
+  Crystal Weapon         large 11000-14000    1.0161
+  Crystal Weapon         large 14000-         1.0048
+  Exploitation           small all            1.0677
+  Exploitation           large all            1.0356
+  Exploitation           large 0-2000         1.0984
+  Exploitation           large 2000-5000      1.0872
+  Exploitation           large 5000-8000      1.0740
+  Exploitation           large 8000-11000     1.0730
+  Exploitation           large 11000-14000    1.0318
+  Exploitation           large 14000-         1.0080
+  Major Breach           small all            1.1580
+  Major Breach           small 0-2000         1.1667
+  Major Breach           small 2000-5000      1.1536
+  Major Breach           small 5000-8000      1.1416
+  Major Breach           large all            1.1411
+  Major Breach           large 0-2000         1.1684
+  Major Breach           large 2000-5000      1.1557
+  Major Breach           large 5000-8000      1.1304
+  Major Breach           large 8000-11000     1.1010
+  Major Breach           large 11000-14000    1.0573
+  Minor Breach           small all            1.0757
+  Minor Breach           small 0-2000         1.0830
+  Minor Breach           small 2000-5000      1.0734
+  Minor Breach           small 5000-8000      1.0730
+  Minor Breach           small 8000-11000     1.0660
+  Minor Breach           large all            1.0754
+  Minor Breach           large 0-2000         1.0919
+  Minor Breach           large 2000-5000      1.0796
+  Minor Breach           large 5000-8000      1.0775
+  Minor Breach           large 8000-11000     1.0556
+  Minor Breach           large 11000-14000    1.0392
+  Roar of Alkosh         large all            1.0758
+  Roar of Alkosh         large 0-2000         1.1867
+  Roar of Alkosh         large 2000-5000      1.1681
+  Roar of Alkosh         large 5000-8000      1.1386
+  Roar of Alkosh         large 8000-11000     1.0985
+  Roar of Alkosh         large 11000-14000    1.0588
+  Roar of Alkosh         large 14000-         1.0270
+  Runic Sunder           small all            1.0442
+  Runic Sunder           small 0-2000         1.0671
+  Runic Sunder           small 5000-8000      1.0491
+  Runic Sunder           small 8000-11000     1.0355
+  Runic Sunder           small 11000-14000    1.0344
+  Runic Sunder           large all            1.0373
+  Runic Sunder           large 0-2000         1.0736
+  Runic Sunder           large 2000-5000      1.0574
+  Runic Sunder           large 5000-8000      1.0422
+  Runic Sunder           large 8000-11000     1.0438
+  Runic Sunder           large 11000-14000    1.0290
+  Runic Sunder           large 14000-         1.0019
+  Tremorscale            small all            1.0525
+  Tremorscale            small 8000-11000     1.0427
+  Tremorscale            small 11000-14000    1.0362
+  Tremorscale            large all            1.0339
+  Tremorscale            large 0-2000         1.0839
+  Tremorscale            large 2000-5000      1.0741
+  Tremorscale            large 5000-8000      1.0707
+  Tremorscale            large 8000-11000     1.0435
+  Tremorscale            large 11000-14000    1.0279
+  Tremorscale            large 14000-         1.0044
+
+== critical damage effects: measured factor on critical hits by the other critical damage points on the hit ==
+  Fated Fortune          small all            1.1252
+  Fated Fortune          small 0-10           1.0988
+  Fated Fortune          small 10-25          1.1462
+  Fated Fortune          small 25-40          1.0902
+  Fated Fortune          small 40-55          1.1058
+  Fated Fortune          large all            1.0890
+  Fated Fortune          large 0-10           1.0845
+  Fated Fortune          large 10-25          1.0864
+  Fated Fortune          large 25-40          1.0848
+  Fated Fortune          large 40-55          1.0751
+  Fated Fortune          large 55-            1.1763
+  Flame Weakness         large all            1.0225
+  Flame Weakness         large 10-25          1.0295
+  Flame Weakness         large 25-40          1.0272
+  Frost Weakness         large all            1.0138
+  Frost Weakness         large 10-25          0.9788
+  Frost Weakness         large 25-40          1.0257
+  Lucent Echoes          small all            1.0551
+  Lucent Echoes          small 0-10           1.0722
+  Lucent Echoes          small 10-25          1.0516
+  Lucent Echoes          large all            1.0435
+  Lucent Echoes          large 0-10           1.0512
+  Lucent Echoes          large 10-25          1.0477
+  Lucent Echoes          large 25-40          1.0452
+  Lucent Echoes          large 40-55          1.0294
+  Lucent Echoes          large 55-            1.0078
+  Major Brittle          small all            1.0709
+  Major Brittle          small 0-10           1.0951
+  Major Brittle          small 10-25          1.0765
+  Major Brittle          small 25-40          1.0561
+  Major Brittle          large all            1.0506
+  Major Brittle          large 0-10           1.1176
+  Major Brittle          large 10-25          1.0901
+  Major Brittle          large 25-40          1.0737
+  Major Brittle          large 40-55          1.0325
+  Major Brittle          large 55-            1.0059
+  Major Force            small all            1.0620
+  Major Force            small 10-25          1.0482
+  Major Force            small 25-40          1.0528
+  Major Force            large all            1.0586
+  Major Force            large 0-10           1.1154
+  Major Force            large 10-25          1.0871
+  Major Force            large 25-40          1.0619
+  Major Force            large 40-55          1.0275
+  Major Force            large 55-            0.9964
+  Minor Brittle          small all            1.0510
+  Minor Brittle          small 0-10           1.1083
+  Minor Brittle          small 10-25          1.0480
+  Minor Brittle          small 25-40          1.0373
+  Minor Brittle          small 40-55          1.0089
+  Minor Brittle          large all            1.0383
+  Minor Brittle          large 0-10           1.0592
+  Minor Brittle          large 10-25          1.0495
+  Minor Brittle          large 25-40          1.0428
+  Minor Brittle          large 40-55          1.0220
+  Minor Brittle          large 55-            1.0090
+  Minor Force            small all            1.0334
+  Minor Force            small 0-10           1.0647
+  Minor Force            small 10-25          1.0297
+  Minor Force            large all            1.0306
+  Minor Force            large 0-10           1.0548
+  Minor Force            large 10-25          1.0347
+  Minor Force            large 25-40          1.0335
+  Minor Force            large 40-55          1.0257
+  Minor Force            large 55-            1.0244
+  Shock Weakness         large all            1.0189
+  Shock Weakness         large 25-40          1.0225
+
+== how abilities answer each effect (large groups; abilities with 40 or more pairs) ==
+  Major Courage      median factor 1.0570; 79 abilities: answer under a quarter of it 17, a quarter to three quarters 5, about all 45, more 12
+  Minor Courage      median factor 1.0304; 81 abilities: answer under a quarter of it 10, a quarter to three quarters 4, about all 44, more 23
+  Powerful Assault   median factor 1.0382; 84 abilities: answer under a quarter of it 19, a quarter to three quarters 6, about all 40, more 19
+  Pearlescent Ward   median factor 1.0218; 79 abilities: answer under a quarter of it 17, a quarter to three quarters 6, about all 46, more 10
+  Major Slayer       median factor 1.0722; 74 abilities: answer under a quarter of it 0, a quarter to three quarters 2, about all 67, more 5
+  Major Berserk      median factor 1.0686; 52 abilities: answer under a quarter of it 1, a quarter to three quarters 2, about all 47, more 2
+  Minor Berserk      median factor 1.0374; 72 abilities: answer under a quarter of it 4, a quarter to three quarters 5, about all 59, more 4
+  Magical Banner     median factor 1.0347; 42 abilities: answer under a quarter of it 14, a quarter to three quarters 1, about all 17, more 10
+  Off Balance        median factor 1.0257; 110 abilities: answer under a quarter of it 36, a quarter to three quarters 15, about all 13, more 46
+  Aura of Pride      median factor 1.0316; 79 abilities: answer under a quarter of it 18, a quarter to three quarters 5, about all 42, more 14
+  Resonating Glyphic median factor 1.0180; 79 abilities: answer under a quarter of it 17, a quarter to three quarters 5, about all 42, more 15
+  Bright Harbinger   median factor 1.0400; 12 abilities: answer under a quarter of it 0, a quarter to three quarters 2, about all 7, more 3
+  Calculated Defense median factor 1.0272; 20 abilities: answer under a quarter of it 3, a quarter to three quarters 1, about all 13, more 3
+  Standard of Might  median factor 1.0342; 33 abilities: answer under a quarter of it 4, a quarter to three quarters 3, about all 20, more 6
+  Shattering Banner  median factor 1.0419; 5 abilities: answer under a quarter of it 0, a quarter to three quarters 0, about all 5, more 0
+  Heat Shock         median factor 1.0218; 51 abilities: answer under a quarter of it 2, a quarter to three quarters 13, about all 13, more 23
+  Major Brutality or Sorcery median factor 1.0967; 79 abilities: answer under a quarter of it 17, a quarter to three quarters 5, about all 45, more 12
+  Minor Brutality or Sorcery median factor 1.0500; 79 abilities: answer under a quarter of it 16, a quarter to three quarters 5, about all 47, more 11

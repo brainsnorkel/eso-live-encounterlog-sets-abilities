@@ -1,0 +1,158 @@
+765191 pairs with the cast of both hits known; 624098 of one cast, 141093 of two
+
+== large groups: median factor by where the effect differs (H at the hit only, C at the cast only, B both) ==
+Major Courage       H ticks: n= 13246 1.0572  H direct: n=  1100 1.0518  C ticks: n=   350 1.0000  C direct: n=   426 1.0000  B ticks: n=   334 1.0473  B direct: n=  1858 1.0292
+Minor Courage       H ticks: n=  9496 1.0282  H direct: n=   697 1.0323  C ticks: n=   231 1.0000  C direct: n=   294 1.0000  B ticks: n=   171 1.0260  B direct: n=  1383 1.0389
+Powerful Assault    H ticks: n=  9733 1.0378  H direct: n=   775 1.0385  C ticks: n=   390 1.0000  C direct: n=   330 1.0000  B ticks: n=   341 1.0235  B direct: n=  1547 1.0217
+Pearlescent Ward    H ticks: n=  3220 1.0216  H direct: n=   297 1.0166  C ticks: n=   148 1.0000  C direct: n=   393 1.0000  B ticks: n=    94 1.0148  B direct: n=   365 1.0110
+Aggressive Horn     H ticks: n=     7          H direct: n=     0          C ticks: n=   119 1.0000  C direct: n=    73 1.0000  B ticks: n=     0          B direct: n=     1        
+Major Slayer        H ticks: n= 10419 1.0787  H direct: n=   911 1.0722  C ticks: n=   518 1.0000  C direct: n=   401 1.0000  B ticks: n=   452 1.0695  B direct: n=  1707 1.0695
+Major Berserk       H ticks: n=  5486 1.0753  H direct: n=   409 1.0654  C ticks: n=   240 1.0000  C direct: n=   171 1.0000  B ticks: n=   148 1.0672  B direct: n=   796 1.0671
+Minor Berserk       H ticks: n= 12360 1.0401  H direct: n=   910 1.0385  C ticks: n=   431 1.0000  C direct: n=   384 1.0000  B ticks: n=   286 1.0333  B direct: n=  1631 1.0392
+Major Force         H ticks: n=  3331 1.0700  H direct: n=   244 1.0760  C ticks: n=    84 1.0000  C direct: n=   109 1.0000  B ticks: n=    85 1.0796  B direct: n=   562 1.0586
+Minor Force         H ticks: n=  2753 1.0375  H direct: n=   239 1.0276  C ticks: n=   118 1.0000  C direct: n=   106 1.0000  B ticks: n=    81 1.0355  B direct: n=   560 1.0371
+Lucent Echoes       H ticks: n=  1365 1.0544  H direct: n=   159 1.0525  C ticks: n=    43 1.0000  C direct: n=    64 1.0000  B ticks: n=    34          B direct: n=   168 1.0525
+Major Brutality     H ticks: n=   509 1.0778  H direct: n=    80 1.0735  C ticks: n=    16          C direct: n=    63 1.0000  B ticks: n=    15          B direct: n=    69 1.0057
+Major Sorcery       H ticks: n=   678 1.0000  H direct: n=    34          C ticks: n=     8          C direct: n=    37          B ticks: n=     7          B direct: n=    70 1.0000
+Empower             H ticks: n=  3077 1.0000  H direct: n=   284 1.0000  C ticks: n=    83 1.0000  C direct: n=   132 1.0000  B ticks: n=    64 1.6965  B direct: n=   343 1.0000
+Major Resolve       H ticks: n=     0          H direct: n=     0          C ticks: n=     0          C direct: n=     0          B ticks: n=     0          B direct: n=     0        
+Minor Heroism       H ticks: n=     0          H direct: n=     0          C ticks: n=     0          C direct: n=     0          B ticks: n=     0          B direct: n=     0        
+Minor Endurance     H ticks: n=     0          H direct: n=     0          C ticks: n=     0          C direct: n=     0          B ticks: n=     0          B direct: n=     0        
+Aura of Pride       H ticks: n=  3137 1.0315  H direct: n=   245 1.0307  C ticks: n=    45 1.0000  C direct: n=    68 1.0026  B ticks: n=    53 1.0227  B direct: n=   382 1.0033
+Resonating Glyphic  H ticks: n=  1578 1.0181  H direct: n=    74 1.0031  C ticks: n=    74 1.0000  C direct: n=    38          B ticks: n=    79 1.0000  B direct: n=   312 1.0097
+
+            effect type   kind     n  median   same  logs   gain   fade
+     Major Courage    H  ticks 13246  1.0572 0.0806   204 1.0627 1.0513
+     Major Courage    H direct  1100  1.0518 0.1164   153 1.0760 1.0285
+     Major Courage    C  ticks   350  1.0000 0.6029   120 1.0000 1.0000
+     Major Courage    C direct   426  1.0000 0.2981   134 1.0018 1.0000
+     Major Courage    B  ticks   334  1.0473 0.1497   104 1.0627 1.0315
+     Major Courage    B direct  1858  1.0292 0.2998   184 1.0498 1.0085
+     Minor Courage    H  ticks  9496  1.0282 0.0851   189 1.0321 1.0235
+     Minor Courage    H direct   697  1.0323 0.0890   128 1.0460 1.0205
+     Minor Courage    C  ticks   231  1.0000 0.5887    89 1.0000 1.0000
+     Minor Courage    C direct   294  1.0000 0.3163    98 1.0075 1.0000
+     Minor Courage    B  ticks   171  1.0260 0.2456    71 1.0207 1.0274
+     Minor Courage    B direct  1383  1.0389 0.1424   153 1.0432 1.0349
+  Powerful Assault    H  ticks  9733  1.0378 0.1041   144 1.0427 1.0314
+  Powerful Assault    H direct   775  1.0385 0.1213   120 1.0509 1.0195
+  Powerful Assault    C  ticks   390  1.0000 0.5410    87 1.0000 1.0000
+  Powerful Assault    C direct   330  1.0000 0.3515    98 1.0010 1.0000
+  Powerful Assault    B  ticks   341  1.0235 0.1965    90 1.0332 1.0197
+  Powerful Assault    B direct  1547  1.0217 0.3109   127 1.0336 1.0051
+  Pearlescent Ward    H  ticks  3220  1.0216 0.0919   146 1.0255 1.0142
+  Pearlescent Ward    H direct   297  1.0166 0.1582    71 1.0287 1.0000
+  Pearlescent Ward    C  ticks   148  1.0000 0.5878    67 1.0000 1.0000
+  Pearlescent Ward    C direct   393  1.0000 0.4453   121 1.0000 1.0000
+  Pearlescent Ward    B  ticks    94  1.0148 0.0851    47 1.0219 1.0119
+  Pearlescent Ward    B direct   365  1.0110 0.2849   100 1.0241 1.0000
+   Aggressive Horn    C  ticks   119  1.0000 0.5714    58 1.0000 1.0000
+   Aggressive Horn    C direct    73  1.0000 0.3973    51 1.0018 1.0000
+      Major Slayer    H  ticks 10419  1.0787 0.0054   166 1.0821 1.0730
+      Major Slayer    H direct   911  1.0722 0.0044   122 1.0860 1.0578
+      Major Slayer    C  ticks   518  1.0000 0.5927   114 1.0000 1.0000
+      Major Slayer    C direct   401  1.0000 0.4190   102 1.0008 1.0000
+      Major Slayer    B  ticks   452  1.0695 0.0044   108 1.0725 1.0663
+      Major Slayer    B direct  1707  1.0695 0.0059   144 1.0732 1.0654
+     Major Berserk    H  ticks  5486  1.0753 0.0078   168 1.0808 1.0694
+     Major Berserk    H direct   409  1.0654 0.0196    98 1.0805 1.0557
+     Major Berserk    C  ticks   240  1.0000 0.5292    82 1.0000 1.0000
+     Major Berserk    C direct   171  1.0000 0.3567    73 1.0017 0.9987
+     Major Berserk    B  ticks   148  1.0672 0.0541    69 1.0787 1.0585
+     Major Berserk    B direct   796  1.0671 0.0138   126 1.0725 1.0631
+     Minor Berserk    H  ticks 12360  1.0401 0.0372   215 1.0431 1.0358
+     Minor Berserk    H direct   910  1.0385 0.0407   162 1.0578 1.0218
+     Minor Berserk    C  ticks   431  1.0000 0.5406   133 1.0000 1.0000
+     Minor Berserk    C direct   384  1.0000 0.3672   121 1.0018 1.0000
+     Minor Berserk    B  ticks   286  1.0333 0.1993   124 1.0394 1.0236
+     Minor Berserk    B direct  1631  1.0392 0.0331   188 1.0429 1.0350
+       Major Force    H  ticks  3331  1.0700 0.0808   177 1.0921 1.0488
+       Major Force    H direct   244  1.0760 0.0287   102 1.1087 1.0559
+       Major Force    C  ticks    84  1.0000 0.5595    49 1.0000 0.9999
+       Major Force    C direct   109  1.0000 0.3945    66 1.0017 0.9978
+       Major Force    B  ticks    85  1.0796 0.0000    53 1.0853 1.0612
+       Major Force    B direct   562  1.0586 0.0765   127 1.0784 1.0456
+       Minor Force    H  ticks  2753  1.0375 0.1311   183 1.0462 1.0279
+       Minor Force    H direct   239  1.0276 0.1548    89 1.0468 1.0000
+       Minor Force    C  ticks   118  1.0000 0.4831    63 1.0049 1.0000
+       Minor Force    C direct   106  1.0000 0.3774    58 1.0002 0.9978
+       Minor Force    B  ticks    81  1.0355 0.1605    45 1.0417 1.0339
+       Minor Force    B direct   560  1.0371 0.1446   138 1.0426 1.0321
+     Lucent Echoes    H  ticks  1365  1.0544 0.0747   135 1.0582 1.0507
+     Lucent Echoes    H direct   159  1.0525 0.0503    55 1.0694 1.0129
+     Lucent Echoes    C  ticks    43  1.0000 0.5116    30 1.0015 0.9993
+     Lucent Echoes    C direct    64  1.0000 0.3281    41 1.0014 0.9992
+     Lucent Echoes    B direct   168  1.0525 0.0060    64 1.0559 1.0454
+   Major Brutality    H  ticks   509  1.0778 0.2318    83 1.0879 1.0735
+   Major Brutality    H direct    80  1.0735 0.1500    25 1.0971 1.0557
+   Major Brutality    C direct    63  1.0000 0.7460    22 1.0000 1.0000
+   Major Brutality    B direct    69  1.0057 0.3478    29 1.1068 1.0000
+     Major Sorcery    H  ticks   678  1.0000 0.3009    93 1.0031 0.9991
+     Major Sorcery    B direct    70  1.0000 0.5286    43 1.0000 1.0000
+           Empower    H  ticks  3077  1.0000 0.4049   188 1.0005 1.0000
+           Empower    H direct   284  1.0000 0.3169   100 1.0000 1.0000
+           Empower    C  ticks    83  1.0000 0.5422    39 1.0023 1.0000
+           Empower    C direct   132  1.0000 0.6136    58 1.0000 0.9995
+           Empower    B  ticks    64  1.6965 0.2031    36 1.7007 1.1979
+           Empower    B direct   343  1.0000 0.4606   107 1.0000 1.0000
+     Aura of Pride    H  ticks  3137  1.0315 0.0752    65 1.0375 1.0252
+     Aura of Pride    H direct   245  1.0307 0.0939    42 1.0634 1.0000
+     Aura of Pride    C  ticks    45  1.0000 0.5556    22 1.0017 1.0000
+     Aura of Pride    C direct    68  1.0026 0.3088    25 1.0086 1.0000
+     Aura of Pride    B  ticks    53  1.0227 0.1887    28 1.0302 1.0187
+     Aura of Pride    B direct   382  1.0033 0.3141    51 1.0260 1.0000
+Resonating Glyphic    H  ticks  1578  1.0181 0.1730    36 1.0176 1.0183
+Resonating Glyphic    H direct    74  1.0031 0.1757    23 1.0076 1.0000
+Resonating Glyphic    C  ticks    74  1.0000 0.4595    19 1.0000 1.0000
+Resonating Glyphic    B  ticks    79  1.0000 0.3924    20 1.0000 1.0000
+Resonating Glyphic    B direct   312  1.0097 0.2532    29 1.0053 1.0152
+
+== Major Courage on ticks, by ability (large groups; 40 or more pairs of either kind) ==
+  ability                             id    H: n  factor     C: n  factor     B: n  factor   reads
+                                   62912    1457  1.0320       12                7           at the hit
+                                  126474    2763  1.0569        5               13           at the hit
+                                  189869     451  1.1025        0                0           at the hit
+                                   18396     184  1.0345       33               89  1.0301   at the hit
+                                   62529     355  1.0566        3               11           at the hit
+                                  182989     250  1.0000        4                2           not at the hit
+                                   44369     202  0.9768        1                2           not at the hit
+                                   62951    1334  1.0920       37               36           at the hit
+                                   40267     436  1.0604        4                2           at the hit
+                                  100218     145  1.0608        4                4           at the hit
+                                   40385     209  1.0000        0                4           not at the hit
+                                   32960     190  1.0578        0                0           at the hit
+                                   88802     325  1.0583        3                5           at the hit
+                                   62990     786  1.0674       17               14           at the hit
+                                   89147      83  1.0000       71  1.0000       73  1.0000   neither
+                                   32948     185  1.0561        0                0           at the hit
+                                   20326     142  1.0000        2                6           not at the hit
+                                   38747      95  1.0545        0                0           at the hit
+                                  189839     114  1.0629        0                0           at the hit
+                                  118766     285  1.0574       48  1.0000       36           at the hit
+                                   39054     170  1.0325        0                2           at the hit
+                                   18084     142  1.0000        7                9           not at the hit
+                                   40252     386  1.0926       17                4           at the hit
+                                  117854      90  1.0577        4                3           at the hit
+                                   31103      50  1.0000        0                1           not at the hit
+                                  117809     207  1.0828       10                6           at the hit
+                                   41838      87  1.0000        0                0           not at the hit
+                                  263208      74  1.0620       20                5           at the hit
+                                   26879     150  1.0563        1                1           at the hit
+                                   39079     254  1.0643        7                7           at the hit
+                                  217621      46  1.0000        0                2           not at the hit
+                                   23202     130  1.0557        1                2           at the hit
+                                   77186      59  1.0649        2                4           at the hit
+                                   31898      56  1.0000        3                0           not at the hit
+                                   23208      98  1.0638        1                4           at the hit
+                                   42029     145  1.0655        7                3           at the hit
+                                   38696      43  1.0894        0                0           at the hit
+                                   36052      55  1.0645        2                0           at the hit
+                                   16212      51  1.0765        0               13           at the hit
+                                  130140      62  1.0000        2                3           not at the hit
+                                  118011      73  1.0645        4                6           at the hit
+                                   95955      62  1.0676        0                0           at the hit
+  share of these abilities' damage: at the hit       82.5%
+  share of these abilities' damage: at the cast       0.0%
+  share of these abilities' damage: neither           1.9%
+  share of these abilities' damage: both?             0.0%
+  share of these abilities' damage: not at the hit   15.6%
