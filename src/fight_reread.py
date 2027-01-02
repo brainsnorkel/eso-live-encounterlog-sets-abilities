@@ -399,7 +399,9 @@ class FightStates:
     (Hits); *portal*: when each row was in a boss's portal, {row: ((from,
     to), ...)}, for an enemy inside its whole time (see the module);
     *deluge*: the explosions of Taleria's Deluge whose player is certain
-    (deluge.Explosion, each unit the FightUnit.key of its row)."""
+    (deluge.Explosion, each unit the FightUnit.key of its row); *buffs*:
+    the buffs of replay_buffs.BUFFS read back from the fight's lines
+    (replay_buffs.Buff, issue #678)."""
 
     def __init__(self, locator, table, tracks, columns, frames, **about):
         self.locator, self.start_ms, self.end_ms = locator, locator.start_ms, locator.end_ms
@@ -408,6 +410,7 @@ class FightStates:
         self.lines = self.skipped = self.bytes_read = 0
         self.portal: dict = {}
         self.deluge: tuple = ()
+        self.buffs: tuple = ()
         self.__dict__.update(about)
         self._table, self._columns = table, columns
         self._by_row = {track._row: track for track in self.tracks if track._row >= 0}
