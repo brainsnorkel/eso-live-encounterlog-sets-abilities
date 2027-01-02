@@ -146,6 +146,62 @@ The explosions of Tideborn Taleria's Deluge (issue #605, deluge) are worked out
 from the same lines as the engine's finding, and so are the same
 (FightStates.deluge).
 
+The buffs (issue #678, replay_buffs). Most of the group's buffs have no row
+on the fight's timeline, so each buff of replay_buffs.BUFFS is read back from
+the EFFECT_CHANGED lines on the fight's players (FightStates.buffs): who had
+it, from whom and for how long, in ms into the fight and clipped to it. The
+lines are kept as they pass and worked out at the end by the engine's own
+tracker (effect_rules.EffectTracker), one rule on the group a buff, so that
+recasts, refreshes, missing fades, deaths and removals go by one set of
+rules. What a pet or a companion gave is its owner's, also once it is gone;
+a giver who is nobody's is "".
+
+- The lead-in is read for what it says of the pull, and shows nothing itself.
+- A copy gained before the range has no GAINED in it. A giver whose first line
+  is a fade had a copy on that player from the range's start. One whose
+  first line is a refresh is taken to have had one only if that is the very
+  first line of the buff on the player and no other giver's fade says the
+  same: the game writes a new giver's cast as a refresh while another's copy
+  is up, and the engine passes it over. Taking every such refresh for a copy
+  gave 0.14% of the time to players without the buff in two logs, and none
+  with this rule. Nothing is said of a player who came or left in the range
+  before the line.
+- A fade in the tail counts for that too: the copy was up all through.
+
+scripts/check_replay_buffs.py holds them against the engine with the same
+buffs as rules. On 12 splits of October to December 2026 (nine trials, a
+dungeon, an arena and an Infinite Archive run; 327 fights), in player-seconds
+over all the buffs, 1,145,774 of them by the engine:
+
+- Who has it: 4.8% is missed (55,332 s) and 0.01% is too much. All but about
+  100 s of the miss is the range's limit: a copy gained before it and not
+  written again in it is not known. Those are effects that stand for minutes:
+  37% of Minor Protection, 27% of Lucent Echoes (a row of the timeline by
+  default), 18% of Major Brutality, 11% of Aura of Pride, 8.4% of Minor
+  Courage, 7.1% of Minor Force; Major Protection misses 2.2%, Major Resolve
+  1.8%, and 11 of the 30 nothing. By log it is 3 to 7% in the trials, 9% in the dungeon and
+  13 to 14% in the arena and the Archive, whose fights are short. Without the
+  copies told by their first lines it would be 7.7%. The PLAYER_INFO lines at
+  the pull name only Lucent Echoes of these (12% of what two logs missed),
+  and no giver, so they are not read for it.
+- From whom: 2.6% of the time is another giver's than the engine's, 23% for
+  Minor Courage and 11% for Major Brutality and Minor Protection. Of the
+  copies up at the pull that a fade told of, the engine has the same giver for
+  2,766 of 2,803; of those a refresh told of, for 247 of 505. In the
+  rest the engine still holds an older giver's copy, from before the range,
+  which the refreshes of the one named here came on top of.
+- How long a copy of an id can last, by which the tracker ends one whose
+  fade was missed, is learnt here from the range as it is read and not from
+  the log. Learning it from the whole range first would win 31 s.
+- No fight of the 12 logs began within 10 s of its zone's line, which drops
+  the lead-in's buffs with the rest; the engine keeps a player's.
+
+They make a read 19% longer, 12.6 s to 15.0 s for the 327 fights, far more
+than the portals: in three trials one line in six was of such a buff, and
+about two thirds of the time goes to the tracker once the lines are read. For
+the 40 boss fights of 30 s or more with ten or more players the median went
+from 168 to 209 ms, and the longest from 512 to 682.
+
 Measured on the 21-split sample (846 MB, 545 fights;
 scripts/check_fight_reread.py). The offsets held in all 545 fights, and
 with every offset spoiled by 13 bytes all 545 were found by time with
@@ -192,8 +248,10 @@ from typing import NamedTuple
 import deluge
 import log_open
 import portals
+import replay_buffs
 import session_splits
-from death_recap import KILLING_HIT_RESULTS, RECAP_RESULTS
+from death_recap import DEATH_RESULTS, KILLING_HIT_RESULTS, RECAP_RESULTS
+from effect_rules import MERGE_GAP_MS, SOURCE_IDS, EffectTracker, Rule
 from eso_log_structures import plain_line
 from fight_locator import (
     BOSS,
@@ -256,6 +314,17 @@ _ERUPTIONS = frozenset(b"%d" % ability for ability in deluge.EXPLOSIONS)
 _FOES = frozenset({BOSS, ENEMY})
 _NEVER_IN = ((0, False),)   # a unit's portal lines when it has none
 _DAMAGE = frozenset(result.encode("ascii") for result in KILLING_HIT_RESULTS)
+# The buffs read back (see the module): each a rule on the group, as the
+# engine's tracker takes them, and the ids whose lines are kept, a buff's own
+# and those whose fade ends a copy of it
+_BUFF_RULES = [Rule(name, frozenset(map(str, ids))) for name, (ids, _icon) in replay_buffs.BUFFS.items()]
+_BUFF_IDS = frozenset(b"%d" % ability for ids, _icon in replay_buffs.BUFFS.values() for ability in ids)
+_BUFF_LINES = _BUFF_IDS | {source.encode("ascii") for ability in _BUFF_IDS
+                           for source in SOURCE_IDS.get(ability.decode("ascii"), ())}
+# Every effect whose lines are read for more than the states in them
+_WATCHED = _BUFF_LINES | _PORTALS | _DELUGES
+_DEATHS = frozenset(result.encode("ascii") for result in DEATH_RESULTS)
+_DIED, _REMOVED, _ADDED = b"DIED", b"REMOVED", b"ADDED"
 
 # One state of a track, a row of STATE_COLUMNS
 State = NamedTuple("State", [(name, float if code == "f" else int)
@@ -533,6 +602,35 @@ def _append(builder: _Builder, pending: list) -> bool:
     return True
 
 
+class _Text(dict):
+    """A line's fields as text, each decoded once."""
+
+    def __missing__(self, field: bytes) -> str:
+        text = self[field] = field.decode("ascii", "replace")
+        return text
+
+
+class _Names:
+    """The players' names by the unit ids a buff's lines name."""
+
+    def __init__(self, locator: FightLocator, table: _Table):
+        players = {unit.key: unit.name for unit in locator.units if unit.kind in PLAYER_KINDS}
+        self.rows = {uid.decode("ascii", "replace"): found for uid, found in table.rows.items()}
+        self.names = [unit.name if unit.kind in PLAYER_KINDS else players.get(unit.owner, "")
+                      for unit in locator.units]
+
+    def player(self, unit_id: str, t: int) -> str:
+        """The player *unit_id* is at *t*, or is a pet or a companion of; ''
+        for any other unit. One that has left is who it was: what a pet gave
+        outlasts it."""
+        rows = self.rows.get(unit_id) if unit_id != "0" else None
+        if not rows:
+            return ""
+        if len(rows) > 1:
+            rows = [max(rows, key=lambda row: (row[0] <= t, row[0] if row[0] <= t else -row[0]))]
+        return self.names[rows[0][2]]
+
+
 class _Extractor:
     """Reads the range from whole lines fed in file order: the lead-in up
     to the fight's BEGIN_COMBAT line (or, with none, its start time), the
@@ -561,6 +659,11 @@ class _Extractor:
         self.portal_hits: Counter = Counter()
         self.deluge = deluge.Deluge()
         self.foes = frozenset(index for index, unit in enumerate(locator.units) if unit.kind in _FOES)
+        # The lines of the buffs on players, (time, change, cast, player,
+        # ability, source), with the players' deaths, removals and arrivals
+        # among them, and how many came before END_COMBAT
+        self.buff_lines: list[tuple] = []
+        self.buff_end: int | None = None
 
     def feed(self, data: bytes) -> bool:
         """The whole lines in *data*; False once the range is over."""
@@ -574,6 +677,7 @@ class _Extractor:
         lines = data.splitlines()
         hits, players, damage_types = self.hits, self.players, self.damage_types
         portal_events, portal_hits, foes = self.portal_events, self.portal_hits, self.foes
+        buff_lines = self.buff_lines
 
         def index_of(uid, t):
             hit = None if uid in tail_added else single.get(uid)
@@ -668,15 +772,27 @@ class _Extractor:
                 code = _HIT_CODES.get(parts[2]) if len(parts) >= 20 else None
                 if code is not None:
                     on_player(t, parts, code)
+                elif parts[2] in _DEATHS and len(parts) >= 20:
+                    # As the engine: the target dies, or the source with none
+                    uid = parts[19] if parts[-1] != b"*" else parts[9]
+                    if index_of(uid, t) in players:
+                        buff_lines.append((t, _DIED, b"", uid, b"", b""))
                 if len(parts) >= 29 and parts[2] in _DAMAGE and parts[19] != b"*":
                     across(t, parts[9], parts[19])
                 if len(parts) >= 29 and parts[8] in _ERUPTIONS:
                     drowned(t, parts[7], parts[19], parts[26], parts[27], parts[2].decode("ascii", "replace"))
             elif kind == b"EFFECT_CHANGED" or kind == b"BEGIN_CAST":
-                if len(parts) >= 17 and parts[5] in _PORTALS and kind == b"EFFECT_CHANGED":
-                    portal(t, parts)
-                if len(parts) >= 26 and parts[5] in _DELUGES and parts[2] in (b"GAINED", b"FADED"):
-                    drowned(t, parts[4], parts[16], parts[23], parts[24], "" if parts[2] == b"FADED" else "GAINED")
+                if len(parts) >= 17 and parts[5] in _WATCHED and kind == b"EFFECT_CHANGED":
+                    ability = parts[5]
+                    if ability in _BUFF_LINES:
+                        uid = parts[16] if parts[16] != b"*" else parts[6]
+                        if index_of(uid, t) in players:
+                            buff_lines.append((t, parts[2], parts[4], uid, ability, parts[6]))
+                    if ability in _PORTALS:
+                        portal(t, parts)
+                    if ability in _DELUGES and len(parts) >= 26 and parts[2] in (b"GAINED", b"FADED"):
+                        drowned(t, parts[4], parts[16], parts[23], parts[24],
+                                "" if parts[2] == b"FADED" else "GAINED")
                 if len(parts) >= 16:
                     state(t, parts, 6)
                 if len(parts) >= 26 and parts[16] != b"*":
@@ -697,10 +813,13 @@ class _Extractor:
             elif kind == b"END_COMBAT":
                 if phase == _FIGHT and head == end:
                     phase = _TAIL
+                    self.buff_end = len(buff_lines)
             elif kind == b"UNIT_REMOVED":
-                # Out of the portal with it: no fade is written then
-                gone = (resolve(parts[2], t) if portal_events and len(parts) > 2
-                        and parts[2] not in tail_added else None)
+                # Out of the portal with it: no fade is written then, nor
+                # for the buffs on it
+                gone = resolve(parts[2], t) if len(parts) > 2 and parts[2] not in tail_added else None
+                if gone in players:
+                    buff_lines.append((t, _REMOVED, b"", parts[2], b"", b""))
                 if portal_events.get(gone, _NEVER_IN)[-1][1]:
                     portal_events[gone].append((t, False))
             elif kind == b"UNIT_ADDED":
@@ -709,12 +828,14 @@ class _Extractor:
                 # (a unit id handed out again), so it reads as unknown
                 if phase == _TAIL and len(parts) > 2:
                     tail_added.add(parts[2])
+                elif len(parts) > 3 and parts[3] == b"PLAYER":
+                    buff_lines.append((t, _ADDED, b"", parts[2], b"", b""))
             elif kind == b"ZONE_CHANGED" and phase == _LEAD:
                 # The lead-in crossed into this zone: what came before it
                 # is the zone before's, whose unit ids start over here
                 self.frames = [UNKNOWN_MAP]
                 builders, unknown = self.builders, self.unknown = {}, {}
-                for column in hits:
+                for column in (*hits, buff_lines):
                     del column[:]
                 self.deluge = deluge.Deluge()
                 frame, first_ms = 0, t
@@ -756,6 +877,70 @@ class _Extractor:
         found.update((foe, ((first, last),)) for foe, more in balance.items() if more > 0)
         return found
 
+    def _buffs(self) -> tuple:
+        """The buffs on the players and who gave them (see the module)."""
+        start, end = self.locator.start_ms, self.locator.end_ms
+        text, who = _Text(), _Names(self.locator, self.table)
+        tracker = EffectTracker(_BUFF_RULES)
+        for target, ability, source in self._before():
+            tracker.record("GAINED", text[ability], text[target], 1, min(self.range_start_ms, start),
+                           GROUP, text[source])
+        record = tracker.record
+        for t, how, cast, target, ability, source in self.buff_lines[:self.buff_end]:
+            if ability:
+                record(text[how], text[ability], text[target], 1, t, GROUP, text[source], text[cast])
+            elif how == _REMOVED:
+                tracker.forget_unit(text[target], t)
+            elif how == _DIED:
+                tracker.player_died(text[target])
+        found = []
+        for index, (name, (_ids, icon)) in enumerate(replay_buffs.BUFFS.items()):
+            # One bar for a giver's copies on a player, whichever id or pet
+            # of theirs each is from, as the strip's (effect_rules._bars)
+            bars: dict[tuple, list] = {}
+            for since, until, _stacks, target, _kind, source in tracker.spans_in(index, start, end):
+                own = bars.setdefault((who.player(target, since), who.player(source, since)), [])
+                if own and since - own[-1][1] <= MERGE_GAP_MS:
+                    own[-1][1] = max(own[-1][1], until)
+                else:
+                    own.append([since, until])
+            if bars:
+                found.append(replay_buffs.Buff(name, icon, tuple(sorted(
+                    (replay_buffs.Held(*names, since - start, until - start)
+                     for names, own in bars.items() for since, until in own),
+                    key=lambda held: held.start_ms)), False))
+        return tuple(found)
+
+    def _before(self) -> list[tuple]:
+        """The copies that were up as the range began, as the first lines of
+        each effect on each player tell (see the module): (player's unit id,
+        ability, source)."""
+        seen: set[tuple] = set()          # every line's player, ability and source
+        led: set[tuple] = set()           # every line's player and ability
+        faded: dict[tuple, list] = {}     # (player, ability) -> the sources whose first line is a fade
+        updated: dict[tuple, bytes] = {}  # -> the source of its very first line, when that is a refresh
+        came: set[bytes] = set()          # the players who came or left in the range
+        for line in self.buff_lines:
+            copy = line[3:]
+            if copy in seen:
+                continue
+            how, target = line[1], line[3]
+            if how == _DIED:
+                continue
+            seen.add(copy)
+            if how == _REMOVED or how == _ADDED:
+                came.add(target)
+            elif target not in came and copy[1] in _BUFF_IDS:
+                on = copy[:2]
+                if how == b"FADED":
+                    faded.setdefault(on, []).append(copy[2])
+                elif how == b"UPDATED" and on not in led:
+                    updated[on] = copy[2]
+                led.add(on)
+        for on, source in updated.items():
+            faded.setdefault(on, [source])
+        return [(*on, source) for on, sources in faded.items() for source in sources]
+
     def _explosions(self) -> tuple:
         def keys(rows):
             return tuple(self.locator.units[row].key for row in rows)
@@ -783,7 +968,7 @@ class _Extractor:
         return FightStates(self.locator, self.table,
                            [Track(*track[:3], frozen, *track[3:]) for track in tracks],
                            frozen, self.frames, hits=self._hits(), portal=self._portal(),
-                           deluge=self._explosions(),
+                           deluge=self._explosions(), buffs=self._buffs(),
                            range_start_ms=self.range_start_ms,
                            tail_seen=self.tail_seen, lines=self.lines, skipped=self.skipped,
                            **about)
