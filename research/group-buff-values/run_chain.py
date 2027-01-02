@@ -1,5 +1,6 @@
-"""The survey's steps after the scan (run_chain.sh, then run_rest.sh and the checks of section 4.11), each as soon as what
-it reads is there, a few at a time. Usage: run_chain.py [jobs] [only these steps ...]"""
+"""The survey's steps after the scan, as run_chain.sh has them in order, each as soon as what it reads is there, a few at
+a time. Not run_rest.sh, nor the checks of section 4.11 (zen_exploit_checks.py, zen_exploit_gaps.py): README.md, Running
+the survey, has the whole order. Usage: run_chain.py [jobs] [only these steps ...]"""
 import os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 os.chdir(HERE)

@@ -154,6 +154,21 @@ def nearest(table, name, size, b, n_buckets):
     return table[(name, size, min(have, key=lambda x: (abs(x - b), -x)))]
 
 
+def holders(m, aab):
+    """Whether each player of the scans holds Above and Beyond, by formula/out_aab.json.
+
+    The file and the scans name a player by the same key only when both were made under the same salt
+    (local_inputs.salt). Under two salts no key is found. Every player would then count as no holder, every cap
+    would be 125 and the value tables would move without a word, so that stops here. Until the salt came out of
+    scan.py (January 2027) it was one constant and the two could not differ.
+    """
+    found = [aab.get(m["logs"][p["log"]], {}).get(p["key"]) for p in m["players"]]
+    if found and all(f is None for f in found):
+        raise SystemExit("formula/out_aab.json names none of the scans' players: it was made under another salt. "
+                         "Run formula/aab_holders.py again (README.md, Running the survey)")
+    return np.array([f == 1 for f in found])
+
+
 def main():
     hits, fights, logs, players = load()
     zen_count = np.load(os.path.join(HERE, "data", "_zen_count.npy"))
@@ -164,8 +179,7 @@ def main():
     person_keys = np.array([p["key"] for p in m["players"]])
     uniq, person_of_gs = np.unique(person_keys, return_inverse=True)
     aab = json.load(open(os.path.join(HERE, "formula", "out_aab.json"), encoding="utf-8"))
-    holder_gs = np.array([aab.get(m["logs"][p["log"]], {}).get(p["key"], 0) == 1
-                          for p in m["players"]])
+    holder_gs = holders(m, aab)
 
     # ---- factors from the pairs ----
     allp = load_pairs()

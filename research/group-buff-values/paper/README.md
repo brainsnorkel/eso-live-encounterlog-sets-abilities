@@ -46,7 +46,7 @@ python -X utf8 ../knife_gaps_check.py  # that wider interval again, by arithmeti
 python -X utf8 ../wild_adaptation.py   # the Warden passive's curve, by status effects on the target
 ```
 
-The knife's figure was corrected three times before it was published (errors 9 to 11 of the paper's section 5.2). The sixth review that found the first is in `../review_e/REPORT.md`, and the seventh, of the corrected test, in `../review_f/REPORT.md`: it found the third, that the placebo test stood on six debuffs where 19 have gaps enough. What was done after it (the wider placebo pass, the same check on the three ticking effects, the interval that carries both spreads) has had no review: it was checked against the tool's output and by `../knife_gaps_check.py`.
+The knife's figure was corrected three times before it was published (errors 9 to 11 of the paper's section 5.2). The sixth review that found the first is in `review_e/REPORT.md`, and the seventh, of the corrected test, in `review_f/REPORT.md`, both in the maintainer's working folder: it found the third, that the placebo test stood on six debuffs where 19 have gaps enough. What was done after it (the wider placebo pass, the same check on the three ticking effects, the interval that carries both spreads) has had no review: it was checked against the tool's output and by `../knife_gaps_check.py`.
 
 `build_paper.py` ends by printing two checks: whether the text holds an at sign (it must not: no player's handle belongs in it) and any placeholder it could not fill (there must be none).
 
@@ -78,6 +78,10 @@ A fight "had" an effect when the effect stood on 5% or more of the fight's boss 
 
 If the home page's entry for the paper says something the revision changed (the number of logs, what the paper ends with), change `site/index.html` in the same pull request.
 
+## For the next version
+
+The paper's text says that its tools "are not in its public repository yet" and that issue #335 tracks that (section 8 of `paper.src.md`; search for "public repository"). Since January 2027 they are here and the issue is closed. The text can only change with the page and the PDF, so it waits for the next version: say there where the tools are, and what still is not published (the logs and the scans).
+
 ## Issue #335
 
 The issue that tracked the analysis is closed (30 December 2026). Its text was rebuilt from `paper.md` after versions 0.3 and 0.4 by two scripts, `issue_update_v03.py` and `issue_update_v04.py`, which are in the maintainer's working folder. The paper still names the issue as the place for corrections (`discuss` in the front matter).
@@ -94,7 +98,7 @@ In `paper.src.md`:
 
 Everything else is typed, and that includes most numbers in the prose and three tables of numbers (the corpus in 2.2, the factors in 4.1, Sorcery and Prophecy by version in 4.6). After a re-run of the survey the generated parts follow by themselves. The typed numbers do not: check them against `../out/` again.
 
-To prove that a revision of the wording changed no figure, take the built `paper.md` of the version before it from the repository's history (`git show <commit>:research/group-buff-values/paper/paper.md`, written to a file outside this folder) and run `python -X utf8 compare_versions.py <old paper.md> paper.md`: it compares every data row of every table cell for cell, and the numbers of every old sentence with those of its nearest sentence in the new text, and prints what differs. Every line it prints must be a change that was meant. Version 0.3 was checked that way against version 0.2, and version 0.4 against version 0.3 (`paper.v03.md` is version 0.3's built text, `compare_v03_v04.txt` the comparison).
+To prove that a revision of the wording changed no figure, take the built `paper.md` of the version before it from the repository's history (`git show <commit>:research/group-buff-values/paper/paper.md`, written to a file outside this folder) and run `python -X utf8 compare_versions.py <old paper.md> paper.md`: it compares every data row of every table cell for cell, and the numbers of every old sentence with those of its nearest sentence in the new text, and prints what differs. Every line it prints must be a change that was meant. Version 0.3 was checked that way against version 0.2, and version 0.4 against version 0.3 (`paper.v03.md` is version 0.3's built text and `compare_v03_v04.txt` the comparison; both are in the maintainer's working folder).
 
 ## What must stay out
 

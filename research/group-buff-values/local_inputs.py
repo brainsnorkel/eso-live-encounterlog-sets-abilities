@@ -4,8 +4,13 @@ Until the tools came into the repository (January 2027) both were written into t
 maintainer's split logs in nine of them, and the salt as a constant in scan.py. A folder's name says where somebody
 keeps their logs, and a salt that anyone can read makes a player's key no better than a hash of their handle: whoever
 has a key and a list of handles finds the handle by hashing each one. No key is published (the per-log files under
-data/ and the tables that hold a key per player, the .pkl files, stay out of the repository), and with the salt kept
-out too, a key that slips out some day still names nobody.
+data/ and the tables that hold a key per player, the .pkl files, stay out of the repository), and with a drawn salt
+kept out too, a key that slips out some day still names nobody.
+
+That holds for scans made from now on. The scans behind the paper's versions up to 0.8 were keyed with the old
+constant, and data/_salt beside them holds it so that their keys stay the same. It was a short string that a person
+could guess and was never kept secret, so a key from those scans, or from a table made from them, protects nobody:
+handle them as if they held the handles themselves, until the logs are scanned again under a drawn salt.
 """
 import os
 import secrets
