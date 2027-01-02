@@ -675,6 +675,7 @@ BUFF_HEADER_TIP = ("Who gave each player {buff}, and the seconds until they are 
 BUFF_NO_NUMBER = ("a giver with no number", "givers with no number")
 # and those of the group with no row who have it, one and several
 BUFF_UNROWED = ("{} player with no number has it", "{} players with no number have it")
+BUFF_UNROWED_WITHOUT = ("{} player with no number is without it", "{} players with no number are without it")
 SHOW_TIP = "What the canvas draws: which units, and the trail ({})"
 # Ticks (#302): the checkbox's hover, and Show's item that unticks the
 # fight's units
@@ -1549,9 +1550,11 @@ def buff_words(fight, into: int | None, units) -> str:
     the engine could not name) is 'giver not known', the cell's own words.
     And where the only ones who may have it are two players of one name,
     it says 'not known for 1 and 2' and not that nobody has it: one of
-    them does. Those of the group with no row who have it (FightBuff.unrowed)
-    are counted last, '1 player with no number has it': the strip counts
-    them, and no icon and no cell stands for them."""
+    them does. Those of the group with no row (FightBuff.loose) are counted
+    last, '1 player with no number has it' and '1 player with no number is
+    without it': the strip counts them, and no icon and no cell stands for
+    them. Those are not the living alone, as the numbered are: the scene's
+    unit is not looked up for them."""
     name = fight.buff.name
     if into is None:
         return f"{name}: shown for the fight only"
@@ -1573,6 +1576,7 @@ def buff_words(fight, into: int | None, units) -> str:
     doubt = listed(str(n) for n in sorted(fight.numbers[unit_id] for unit_id in unsure))
     loose = fight.unrowed(into)
     unrowed = BUFF_UNROWED[loose > 1].format(loose) if loose else ""
+    lacking = fight.loose - loose
     # What leads: who has it by number; else the doubt, else those with no
     # number; and 'nobody has it' only where none of the three is so
     lead = "; ".join(parts) or (f"not known for {doubt}" if unsure else unrowed) or "nobody has it"
@@ -1586,6 +1590,8 @@ def buff_words(fight, into: int | None, units) -> str:
         words.append(f"Not known for {doubt}")
     if unrowed and unrowed != lead:
         words.append(unrowed)
+    if lacking:
+        words.append(BUFF_UNROWED_WITHOUT[lacking > 1].format(lacking))
     return ". ".join(words)
 
 
@@ -3859,7 +3865,7 @@ class PositionsWindow(QDialog):
         entry = self._entry
         if entry is None:
             return
-        self.canvas.set_moving(self._playing)
+        self.canvas.set_moving(self._playing, self._speed)
         span = self._span()
         if span is not None:
             self._t = max(span[0], min(span[3], self._t))

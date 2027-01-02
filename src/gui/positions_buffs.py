@@ -73,12 +73,19 @@ logging player's group: the grouped players who were at the fight, rows or
 not (timeline_strip.players_in_fight). A grouped player the log never
 described has no row and no number here, and is drawn as a small hollow
 circle. The strip counts the rows and those of the group with no row, so
-its figure is the Fight tab's; counted over the rows alone, a group of
-twelve with one such player read '11 of 11' where that tab has 11 of 12.
-Its words say how many of those it counts have no number ('9 of 12 players
-have Major Slayer at 0:07, 1 of them with no number'), and so does the
-description, since no icon and no cell stands for them. Where the entry
-does not say who is in the group, the rows are counted. Measured on twelve
+its figure is the Fight tab's wherever every row is of the group and has a
+name, which was so in every fight measured; counted over the rows alone, a
+group of twelve with one such player read '11 of 11' where that tab has 11
+of 12. Two rows of one name are one of the group, a player back on another
+character, as that tab counts them; a row outside the group, or one with no
+name, is counted too, and the total is then one over the tab's. Its words
+say how many of those it counts have no number, and whether they have the
+buff ('11 of 12 players have Major Slayer at 0:07, counting 1 with no
+number, who is without it'), and so does the description, since no icon
+and no cell stands for them: without that, a strip short of full over a
+picture where everyone has an icon would be a riddle. Where the entry does
+not say who is in the group, the rows are counted, two of one name as two:
+they may be two players the log does not name. Measured on twelve
 logs of 2026, one to a zone (327 fights): a grouped player had no row in 6
 fights, of three logs; of the 110 rows that are a share of the group
 (Major Slayer, Powerful Assault), 3 counted more players than the fight has
@@ -121,7 +128,9 @@ OWN = "own"
 NOT_KNOWN = "not known"
 NO_GIVER = "giver not known"       # the log names none
 HIDDEN_GIVER = "hidden name"       # what a screen reader hears for a hidden one
-UNROWED_OF_THEM = ", {} of them with no number"     # after the strip's count
+# After the strip's count, of those of the group with no row: one, several
+UNROWED_ONE = (", counting 1 with no number, who is without it", ", counting 1 with no number, who has it")
+UNROWED_MORE = ", counting {} with no number, {} of them with it"
 SHARED_TIP = ("Two players of this fight have this name, so the app cannot tell which of them "
               "has {buff}")
 STRIP_PX = 14       # the strip's height at 100% text, the gap under it counted
@@ -142,6 +151,16 @@ def moment_of(into: int, length: int) -> int | None:
     if not 0 <= into <= length or length <= 0:
         return None
     return min(into, length - 1)
+
+
+def unrowed_words(loose: int, have: int) -> str:
+    """What the strip says after its count of the *loose* players of the
+    group with no row, *have* of whom have the buff: "" with none. Said
+    whether they have it or not: a strip at 11 of 12 over a picture where
+    every player has an icon would be a riddle."""
+    if not loose:
+        return ""
+    return UNROWED_ONE[bool(have)] if loose == 1 else UNROWED_MORE.format(loose, have)
 
 
 class Cell(NamedTuple):
@@ -172,9 +191,12 @@ class FightBuff:
         self._units = {name: ids[0] for name, ids in rows.items() if name and len(ids) == 1}
         self._shared = {name: tuple(ids) for name, ids in rows.items()
                         if name and len(ids) > 1}
-        # Those of the group with no row (see the module, 'The strip')
+        # Those of the group with no row (see the module, 'Whom the strip
+        # counts'), and a name of two rows once where the group is known
         self._loose = frozenset(group or ()) - rows.keys()
-        self.of = len(self.numbers) + len(self._loose)
+        self.loose = len(self._loose)
+        twice = sum(len(ids) - 1 for ids in self._shared.values()) if group else 0
+        self.of = len(self.numbers) - twice + self.loose
         self.counts = replay_buffs.counts(buff, [*(name for name in rows if name), *self._loose])
         self._starts = [span[0] for span in self.counts]
         self.givers = tuple(self._units[name] for name in replay_buffs.givers(buff)
@@ -445,17 +467,16 @@ class BuffStrip(QWidget):
         return None if span is None else moment_of(t - span[1], span[2] - span[1])
 
     def words_at(self, t: int) -> str:
-        """'9 of 12 players have Major Slayer at 0:07', and ', 1 of them
-        with no number' for those of the group the picture gives no icon."""
+        """'9 of 12 players have Major Slayer at 0:07', and what
+        unrowed_words says of those of the group with no number."""
         into = self._into(t)
         if self._fight is None:
             return ""
         if into is None:
             return f"{self._fight.buff.name} is shown for the fight only"
-        loose = self._fight.unrowed(into)
         return (f"{self._fight.how_many(into)} of {self._fight.of} players have "
                 f"{self._fight.buff.name} at {into // 60_000}:{into // 1000 % 60:02d}"
-                + (UNROWED_OF_THEM.format(loose) if loose else ""))
+                + unrowed_words(self._fight.loose, self._fight.unrowed(into)))
 
     def _describe(self) -> None:
         words = self.words_at(self._t)

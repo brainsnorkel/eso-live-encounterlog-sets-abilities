@@ -516,10 +516,12 @@ class TestTheStrip(BuffTestCase):
         self._settle()
         strip = window.buff_strip
         self.assertEqual(strip.accessibleDescription(),
-                         "4 of 4 players have Major Slayer at 0:02, 1 of them with no number")
+                         "4 of 4 players have Major Slayer at 0:02, counting 1 with no number, who has it")
         self.assertIn("1 player with no number has it", window.canvas.accessibleDescription())
         window._go_to(START + 6000)
-        self.assertEqual(strip.accessibleDescription(), "2 of 4 players have Major Slayer at 0:06")
+        self.assertEqual(strip.accessibleDescription(),
+                         "2 of 4 players have Major Slayer at 0:06, counting 1 with no number, who is without it")
+        self.assertIn("1 player with no number is without it", window.canvas.accessibleDescription())
 
     def test_it_takes_its_own_height_and_nothing_else_moves(self):
         from gui import text_size

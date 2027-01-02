@@ -168,11 +168,22 @@ class TestTheCells(unittest.TestCase):
         self.assertEqual(one.of, 5)
         self.assertEqual([one.how_many(t) for t in (100, 600, 950)], [2, 1, 0])
         self.assertEqual([one.unrowed(t) for t in (100, 600, None)], [1, 0, 0])
+        self.assertEqual(one.loose, 1)
         self.assertEqual(set(one.held(100)), {"11"})
+
+    def test_a_player_back_on_another_character_is_one_of_the_group(self):
+        """Two rows of one name in a group that is known are one person, as
+        the Fight tab's row counts them: the bar is full when all have it.
+        With no group known they may be two players the log does not name."""
+        rows = (("11", "@ash"), ("12", "@ash"), ("13", "@cedar"), ("14", "@dogwood"))
+        held = (("@ash", "@cedar", 0, 900), ("@cedar", "@cedar", 0, 900), ("@dogwood", "@cedar", 0, 900))
+        one = fight(*held, rows=rows, group={"@ash", "@cedar", "@dogwood"})
+        self.assertEqual((one.of, one.how_many(1)), (3, 3))
+        self.assertEqual(fight(*held, rows=rows).of, 4)
 
     def test_with_no_group_known_the_rows_are_counted(self):
         one = fight(("@ash", "@cedar", 0, 900), ("@norow", "@cedar", 0, 500))
-        self.assertEqual((one.of, one.how_many(100), one.unrowed(100)), (4, 1, 0))
+        self.assertEqual((one.of, one.how_many(100), one.unrowed(100), one.loose), (4, 1, 0, 0))
 
     def test_no_cell_is_longer_than_the_widest(self):
         one = fight(("@ash", "@dogwood", 0, 120_000), ("@birch", "@birch", 0, 9000), ("@cedar", "@left", 3, 9000))
@@ -234,10 +245,14 @@ class TestTheWords(unittest.TestCase):
         self.assertEqual(self._said(one, 1), "Major Slayer: 1 from 3. Without it: 2, 3 and 4. "
                                              "2 players with no number have it")
         self.assertEqual(self._said(one, 600), "Major Slayer: 1 from 3. Without it: 2, 3 and 4. "
-                                               "1 player with no number has it")
+                                               "1 player with no number has it. "
+                                               "1 player with no number is without it")
         only = fight(("@norow", "@cedar", 0, 900), group=group)
         self.assertEqual(self._said(only, 1), "Major Slayer: 1 player with no number has it. "
-                                              "Without it: 1, 2, 3 and 4")
+                                              "Without it: 1, 2, 3 and 4. "
+                                              "1 player with no number is without it")
+        self.assertEqual(self._said(only, 950), "Major Slayer: nobody has it. Without it: 1, 2, 3 and 4. "
+                                                "2 players with no number are without it")
 
     def test_two_letters(self):
         from gui.positions_buffs import initials

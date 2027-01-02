@@ -375,6 +375,7 @@ class TestItsPlace(CrowdTestCase):
         from gui.positions_canvas import BUFF_DWELL_MS
         for tilted in (False, True):
             canvas = self.at([(0, 0), (3, -30)], tilted=tilted)
+            canvas.set_moving(True)
             self.pick(canvas, 1)
             self.assertEqual(self.side_of(canvas), "below")
             self._move(canvas, [(0, 0), (200, 0)], t=BUFF_DWELL_MS - 1)
@@ -385,6 +386,53 @@ class TestItsPlace(CrowdTestCase):
             self.assertEqual(self.side_of(canvas), "above")     # under the other's mark for now
             self._move(canvas, [(0, 0), (3, -30)], t=BUFF_DWELL_MS - 500)
             self.assertEqual(self.side_of(canvas), "below")
+            # Played on from there, the stay is counted from the jump: the
+            # moment it took the side the first time starts no second one
+            self._move(canvas, [(0, 0), (200, 0)], t=2 * BUFF_DWELL_MS)
+            self.assertEqual(self.side_of(canvas), "above")
+            self._move(canvas, [(0, 0), (200, 0)], t=BUFF_DWELL_MS)
+            self.assertEqual(self.side_of(canvas), "above")
+            self._move(canvas, [(0, 0), (0, -22)], t=2 * BUFF_DWELL_MS + 10)   # right on its place
+            self.assertFalse(canvas.piles())
+            self.assertEqual(self.side_of(canvas), "below")
+
+    def test_the_stay_is_a_second_of_the_readers_time_at_any_speed(self):
+        """At five times the speed a second of the fight is a fifth of a
+        second on the screen, which is a flicker."""
+        from gui.positions_canvas import BUFF_DWELL_MS
+        canvas = self.at([(0, 0), (3, -30)], tilted=False)
+        canvas.set_moving(True, 5)
+        self.pick(canvas, 1)
+        self.assertEqual(self.side_of(canvas), "below")
+        self._move(canvas, [(0, 0), (200, 0)], t=5 * BUFF_DWELL_MS - 1)
+        self.assertEqual(self.side_of(canvas), "below")
+        self._move(canvas, [(0, 0), (200, 0)], t=5 * BUFF_DWELL_MS)
+        self.assertEqual(self.side_of(canvas), "above")
+
+    def test_a_still_picture_is_placed_afresh(self):
+        """While the fight does not play nothing flickers, and the reader
+        studies the picture: the moment, a zoom, a tick or the other view
+        each place every icon on its first free side, whatever it had. The
+        time stands still then, so a stay counted in it would never end."""
+        for tilted in (False, True):
+            canvas = self.at([(0, 0), (3, -30)], tilted=tilted)
+            self.pick(canvas, 1)
+            self.assertEqual(self.side_of(canvas), "below")
+            self._move(canvas, [(0, 0), (200, 0)], t=10)
+            self.assertEqual(self.side_of(canvas), "above")
+        canvas = self.at([(0, 0), (6, -60)], tilted=False)
+        self.pick(canvas, 1)
+        self.assertEqual((self.side_of(canvas), self.lies_on(canvas)), ("above", []))
+        canvas.zoom_by(0.5)     # the two marks are half as far apart now
+        self.assertEqual((self.side_of(canvas), self.lies_on(canvas)), ("below", []))
+
+    def test_play_goes_on_from_the_sides_of_the_still_picture(self):
+        canvas = self.at([(0, 0), (3, -30)], tilted=False)
+        self.pick(canvas, 1)
+        self.assertEqual(self.side_of(canvas), "below")
+        canvas.set_moving(True)
+        self._move(canvas, [(0, 0), (200, 0)], t=500)
+        self.assertEqual(self.side_of(canvas), "below")
 
     def test_it_goes_back_above_only_where_there_is_room_to_spare(self):
         """Another player beside the place above it, which is free: with
@@ -395,6 +443,7 @@ class TestItsPlace(CrowdTestCase):
             side, edge, away = self._sizes(tilted)
             for share, where in ((BUFF_BACK_SHARE - 0.2, "below"), (BUFF_BACK_SHARE + 0.2, "above")):
                 canvas = self.at([(0, 0), (3, -30)], tilted=tilted)
+                canvas.set_moving(True)
                 self.pick(canvas, 1)
                 self.assertEqual(self.side_of(canvas), "below")
                 self._move(canvas, [(0, 0), (side / 2 + edge + share * side, -away - side / 2)], t=9000)
@@ -411,6 +460,7 @@ class TestItsPlace(CrowdTestCase):
             beside = (side / 2 + edge + (BUFF_BACK_SHARE - 0.2) * side, -away - side / 2)
             for share, where in ((BUFF_KEEP_SHARE - 0.2, "below"), (BUFF_KEEP_SHARE + 0.2, "above")):
                 canvas = self.at([(0, 0), (3, -30), (250, 0)], tilted=tilted)
+                canvas.set_moving(True)
                 self.pick(canvas, 1)
                 self.assertEqual(self.side_of(canvas), "below")
                 self._move(canvas, [(0, 0), beside, (0, away + side + edge - share * side)], t=9000)
@@ -418,12 +468,15 @@ class TestItsPlace(CrowdTestCase):
                 self.assertEqual(self.side_of(canvas), where, (tilted, share))
 
     def test_the_side_kept_is_forgotten_with_the_buff_the_holder_and_the_fight(self):
-        for forget in ("the buff", "the holder", "the fight"):
+        for forget in ("no buff", "another buff", "the holder", "the fight"):
             canvas = self.at([(0, 0), (3, -30)], tilted=False)
+            canvas.set_moving(True)
             self.pick(canvas, 1)
             self.assertEqual(self.side_of(canvas), "below")
-            if forget == "the buff":
+            if forget == "no buff":
                 canvas.set_buff(None)
+            elif forget == "another buff":
+                self.pick(canvas, 1, image=self.icon(OTHER_GIVER))
             elif forget == "the holder":
                 self.pick(canvas, 2)
                 canvas.layout()
@@ -451,11 +504,13 @@ class TestItsPlace(CrowdTestCase):
         from PySide6.QtWidgets import QWidget
 
         from gui.positions_canvas import Note
-        canvas = self.at([(-250, -150)], tilted=False)
-        self.pick(canvas, 1)
-        self.assertEqual(self.side_of(canvas), "above")
-        canvas.set_scene(canvas.scene()._replace(notes=(Note(-400, 5, "@p5", "Slam", "boss"),)))
-        self.assertEqual(self.side_of(canvas), "below")
+        for playing in (False, True):   # a note sends it off at once, within its stay too
+            canvas = self.at([(-250, -150)], tilted=False)
+            canvas.set_moving(playing)
+            self.pick(canvas, 1)
+            self.assertEqual(self.side_of(canvas), "above")
+            canvas.set_scene(canvas.scene()._replace(notes=(Note(-400, 5, "@p5", "Slam", "boss"),)))
+            self.assertEqual(self.side_of(canvas), "below", playing)
         canvas = self.at([(220, 140), (220, 105)], tilted=False)     # one over the other
         self.pick(canvas, 1)
         self.assertEqual(self.side_of(canvas), "below")

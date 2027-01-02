@@ -232,30 +232,47 @@ selected one's, which no badge holds. To join everyone whose icon would lie on a
 neighbour as well left 65 and 60% of the players on their own in place of 85 and
 83% (47 and 36% of 75 and 63%), and a picture of badges no longer says where
 people stand. So the icon goes below the mark there, or beside it
-(_place_buffs), 21 to 30% of the time. Where no side is free, 6 to 10% of the
-time at 200% text, it lies under the marks: it hides no number and no ring.
+(_place_buffs): placed afresh at each of those moments, 21 to 30% of the
+time, and with no side free, 6 to 10% of the time at 200% text, it lay under
+the marks, where it hides no number and no ring. (Those two are of still
+pictures; what they are while a fight plays is in the table below.)
 
 The side it keeps. Placed afresh at every frame, on the first free side, an
-icon changed sides 255 to 429 times a minute over the whole group if all have
-the buff, about as often as players join and leave the badges (176 to 422).
-Played on two real fights with Major Slayer picked (Lokkestiiz, 107 s, and
-Z'Maja, 183 s, at 30 frames a second), an icon of a player on their own
-changed sides 57 and 62 times a minute, and over half of those stays (60 and
-54%) were under a quarter of a second: it flickered. So the canvas remembers each
-icon's side from one layout to the next, and an icon:
+icon changes sides as often as players join and leave the badges: 255 to 429
+times a minute over the whole group against 176 to 422, on the four fights
+above, everyone given the buff and the moments five a second, which misses
+the changes between them. Played at 30 frames a second on two real fights
+with Major Slayer picked (Lokkestiiz, 107 s, and Z'Maja, 183 s, three to
+four players on their own at a time), one such icon changed sides 57 and 62
+times a minute, and over half of those stays (60 and 54%) were under a
+quarter of a second: it flickered. So while the fight plays (set_moving)
+the canvas remembers each icon's side from one layout to the next, and an
+icon:
 
-- keeps a side for BUFF_DWELL_MS of the fight's time after taking it, so it
-  cannot flicker. Scrubbed back, or on past that, it is free to move;
+- keeps a side for BUFF_DWELL_MS of the reader's time after taking it, so it
+  does not flicker: that many ms of the fight times the speed it plays at,
+  since at five times the speed a second of the fight is a fifth of one on
+  the screen;
 - after that keeps it while nothing lies deeper in it than BUFF_KEEP_SHARE of
   its width: under the edge of a mark that walks by it loses little, since
-  the marks are painted over it;
+  the marks are painted over it. Past that it takes the first free side,
+  above first, as an icon placed afresh does;
 - goes back above, the place a reader looks for it, once that is free with
   BUFF_BACK_SHARE of its width to spare all round, and not sooner, or two
   players side by side would send it back and forth;
-- and leaves a note or the view's buttons at once: those do not walk on.
+- and leaves at once, within its stay too, a note or the view's buttons,
+  which do not walk on, and a place the canvas has no room for.
 
-What that gave on the two fights, seen from above and in brackets in the
-isometric view, at 100% text:
+A still picture is placed afresh, as before: every layout while the fight
+does not play, so the moment, a zoom, a resize, a tick, the selection or the
+other view each give every icon its first free side. Nothing flickers
+there, the reader studies the picture, and the fight's time stands still,
+so a stay counted in it would never end (a review found an icon left under a
+mark after a zoom so). Play goes on from the still picture's sides. A jump
+back while it plays places afresh too.
+
+What that gave on the two fights played at the fight's own speed, seen from
+above and in brackets in the isometric view, at 100% text:
 
     ===========================  ================  ==============  ================
     of a lone player's icon      changes a minute  under a second  on a thing
@@ -269,11 +286,15 @@ isometric view, at 100% text:
 (Lokkestiiz first. 'Under a second': the share of the changes that came
 within a second of the one before. 'On a thing': the share of its time it
 touches another's mark or icon at all. At 200% text, as it is, on Z'Maja: 10
-changes a minute and 18%.) The memory is the
-canvas's own and not the moment's: the same moment reached by playing and by
-a jump can have an icon on two different sides, both of them free enough. It
-is forgotten with the buff, with the fight (reset_view), and for a player who
-joins a badge or loses the buff.
+changes a minute and 18%. At five times the speed, on Z'Maja: 5 changes a
+minute of the reader's time, one of the 9 within a second of the last, and
+14%.) The memory is the canvas's own and not the moment's: while a fight
+plays, a moment reached by playing and the same one reached by a jump can
+have an icon on two different sides, both of them free enough; paused, it is
+the moment's alone. It is forgotten with the buff, for a player who joins a
+badge or loses the buff, and with the view's reset (reset_view: another
+fight, another map frame, and Fit, after which the icons of a playing fight
+may change sides once).
 
 In a badge each place has room for the icon over its member, whether they have
 the buff or not, so that a badge keeps its size as the buff comes and goes: 20 px
@@ -1867,6 +1888,7 @@ class PositionsCanvas(QWidget):
         self._buff_spots: dict = {}      # selection key -> its square, of the last layout()'s players on their own
         self._buff_sides: dict = {}      # and its side of the mark (0 above, below, right, left), with since when
         self._moving = False       # whether the players' icons move: while the fight plays
+        self._pace = 1             # and how many times as fast as the fight
         self._icon_size = ICON_SIZES[0]   # the players' icons', one of ICON_SIZES
         self._isometric = False    # Show's Isometric view (positions_tilt): the ground tilted
         # The last switch of the view, where it changed the shift
@@ -1905,10 +1927,13 @@ class PositionsCanvas(QWidget):
             self._names = names
         self.update()
 
-    def set_moving(self, on: bool) -> None:
+    def set_moving(self, on: bool, speed: int = 1) -> None:
         """Whether the players' icons move: while the fight plays, whose
-        frames paint them (see the module)."""
+        frames paint them (see the module). *speed*: how many times as
+        fast as the fight it plays, for the time a buff's icon keeps its
+        side (_place_buffs), which is the reader's and not the fight's."""
         self._moving = bool(on)
+        self._pace = max(1, int(speed))
 
     def set_icon_size(self, size: int) -> None:
         """The players' icons' size on the picture, one of ICON_SIZES."""
@@ -2849,10 +2874,10 @@ class PositionsCanvas(QWidget):
         choice, then the ticked ones', then by number, so which side one
         takes does not hang on who is drawn over whom. A mark counts to where
         a damage shield's arc would end, shield or not, so that no icon moves
-        as one comes and goes. An icon placed at the last layout keeps its
-        side by the rules of 'The side it keeps' in the module, which is
-        what self._buff_sides is for: key -> (side, the scene's t when it
-        took it)."""
+        as one comes and goes. While the fight plays, an icon placed at the
+        last layout keeps its side by the rules of 'The side it keeps' in
+        the module, which is what self._buff_sides is for: key -> (side,
+        the scene's t when it took it)."""
         marks = self._buff[1]
         ratio, selected = self.devicePixelRatioF(), self._scene.selected
         side, room = 2 * r + scaled_px(BUFF_LINE_PX), QRectF(self.rect())
@@ -2896,6 +2921,7 @@ class PositionsCanvas(QWidget):
             return there is not None and not any(there[1].intersects(other) for other in fixed)
         sides: dict = {}
         keep, back, now = BUFF_KEEP_SHARE * side, BUFF_BACK_SHARE * side, self._scene.t
+        dwell = BUFF_DWELL_MS * self._pace
         for item in having:
             key, x, y = item.unit.key, item.point.x(), item.point.y()
             away = edges[key] + scaled_px(BUFF_GAP_PX)
@@ -2906,7 +2932,10 @@ class PositionsCanvas(QWidget):
             # anything there; from another side back above once there is
             # room to spare (see the module, 'The side it keeps')
             (kept, since), best = self._buff_sides.get(key, (None, now)), None
-            settled = not 0 <= now - since < BUFF_DWELL_MS
+            if not self._moving or now < since:
+                # A still picture, or a jump back: placed afresh
+                kept, since = None, now
+            settled = now - since >= dwell
             if kept is not None and not settled:
                 there = on_side(tried, places, key, kept)
                 if may_stay(there):
