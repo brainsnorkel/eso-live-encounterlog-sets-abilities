@@ -484,6 +484,7 @@ from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK, NameMask, file_names_only
 from gui.plain_text import plain_tip
 from gui.positions_buffs import (
+    NO_GIVER,
     BuffButton,
     BuffStrip,
     FightBuff,
@@ -540,6 +541,7 @@ from gui.positions_map import SmallMap, TableSide, place_of
 from gui.positions_panel import NO_PLAYER, HitsPanel, heading_words, healed_words
 from gui.positions_walls import Walls, drawn
 from gui.text_size import scaled_px
+from gui.timeline_strip import players_in_fight
 from gui.window_place import bring_into_reach
 from pull_outcome import clock, fight_outcome_text
 
@@ -669,6 +671,10 @@ BUFF_UNREAD = "This fight's lines were not read, so nobody's buffs can be shown"
 BUFF_NO_CHOICE = "No buff that the app knows was given to the group in this fight"
 BUFF_HEADER_TIP = ("Who gave each player {buff}, and the seconds until they are next without "
                    "that giver's (a recast counts on)")
+# In the description, a giver with a name and no row, and several of them
+BUFF_NO_NUMBER = ("a giver with no number", "givers with no number")
+# and those of the group with no row who have it, one and several
+BUFF_UNROWED = ("{} player with no number has it", "{} players with no number have it")
 SHOW_TIP = "What the canvas draws: which units, and the trail ({})"
 # Ticks (#302): the checkbox's hover, and Show's item that unticks the
 # fight's units
@@ -1533,31 +1539,53 @@ def buff_words(fight, into: int | None, units) -> str:
     from 12; 10 and 12 own. Without it: 9'. *fight*: the FightBuff; *into*:
     the moment of its bars, None outside the fight; *units*: the scene's.
     Those without it are the living: a dead player has lost most of their
-    buffs, and that is not what a reader asks about."""
+    buffs, and that is not what a reader asks about.
+
+    A giver is told as the table's cell tells them, never as more than
+    is known. One with a name and no row is 'a giver with no number', not
+    a player: a row of the timeline names a pet by its own name
+    (replay_buffs.choices), and a player with no row is one too. A copy
+    the log names no giver of (a source of unit 0, and a row whose giver
+    the engine could not name) is 'giver not known', the cell's own words.
+    And where the only ones who may have it are two players of one name,
+    it says 'not known for 1 and 2' and not that nobody has it: one of
+    them does. Those of the group with no row who have it (FightBuff.unrowed)
+    are counted last, '1 player with no number has it': the strip counts
+    them, and no icon and no cell stands for them."""
     name = fight.buff.name
     if into is None:
         return f"{name}: shown for the fight only"
     held, unsure = fight.held(into), fight.unsure(into)
-    groups: dict = {}
+    groups: dict = {}       # (kind, the giver's number): the numbers, the givers' names
     for unit_id in sorted(held, key=fight.numbers.__getitem__):
         shown = held[unit_id][0]
         giver = fight.numbers.get(fight.unit_of(shown.source))
-        who = ((2, 0) if shown.source == shown.target else (0, giver) if giver is not None
-               else (1, 0))
-        groups.setdefault(who, []).append(str(fight.numbers[unit_id]))
+        who = ((3, 0) if shown.source == shown.target else (0, giver) if giver is not None
+               else (1, 0) if shown.source else (2, 0))
+        numbers, sources = groups.setdefault(who, ([], set()))
+        numbers.append(str(fight.numbers[unit_id]))
+        sources.add(shown.source)
     parts = []
-    for (kind, giver), numbers in sorted(groups.items()):
-        ending = {0: f"from {giver}", 1: f"from {UNNUMBERED}", 2: "own"}[kind]
-        parts.append(f"{listed(numbers)} {ending}")
-    words = [f"{name}: {'; '.join(parts) or 'nobody has it'}"]
+    for (kind, giver), (numbers, sources) in sorted(groups.items()):
+        ending = {0: f" from {giver}", 1: f" from {BUFF_NO_NUMBER[len(sources) > 1]}",
+                  2: f", {NO_GIVER}", 3: " own"}[kind]
+        parts.append(f"{listed(numbers)}{ending}")
+    doubt = listed(str(n) for n in sorted(fight.numbers[unit_id] for unit_id in unsure))
+    loose = fight.unrowed(into)
+    unrowed = BUFF_UNROWED[loose > 1].format(loose) if loose else ""
+    # What leads: who has it by number; else the doubt, else those with no
+    # number; and 'nobody has it' only where none of the three is so
+    lead = "; ".join(parts) or (f"not known for {doubt}" if unsure else unrowed) or "nobody has it"
+    words = [f"{name}: {lead}"]
     without = [str(unit.number) for unit in units
                if unit.mark == MARK_PLAYER and unit.key not in held and unit.key not in unsure
                and unit.state is not None and unit.look != DEAD and unit.where not in (LEFT, NOT_YET)]
     if without:
         words.append(f"Without it: {listed(without)}")
-    if unsure:
-        words.append("Not known for "
-                     + listed(str(n) for n in sorted(fight.numbers[unit_id] for unit_id in unsure)))
+    if unsure and parts:
+        words.append(f"Not known for {doubt}")
+    if unrowed and unrowed != lead:
+        words.append(unrowed)
     return ". ".join(words)
 
 
@@ -2972,7 +3000,9 @@ class PositionsWindow(QDialog):
             # Perhaps one of those read back: its place is kept until then
             name, icon = replay_buffs.known(picked) or (self._picked_buff, "")
             buff = replay_buffs.Buff(name, icon, (), False)
-        self._buff = FightBuff(buff, self._roster) if buff is not None else None
+        self._buff = (FightBuff(buff, self._roster,
+                                players_in_fight(getattr(self._entry, "player_names", None)))
+                      if buff is not None else None)
         self._buff_styles = (None, {}, None)
         self._fill_buff_menu()
         image = self._buff_icons.image(buff.icon) if buff is not None else None

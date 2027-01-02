@@ -504,6 +504,23 @@ class TestTheStrip(BuffTestCase):
         window._go_to(START - 2000)
         self.assertEqual(strip.accessibleDescription(), "Major Slayer is shown for the fight only")
 
+    def test_a_grouped_player_with_no_row_is_counted_and_said_to_have_no_number(self):
+        """As the Fight tab's row counts them (the entry's player_names)."""
+        entry = self._entry(row("Major Slayer", *((iv.target, iv.source, iv.start_ms, iv.end_ms)
+                                                  for iv in SLAYER["intervals"]), ("@norow", H, 1000, 4000)))
+        entry.player_names = [{"name": name, "character": name[1:], "is_local": name == T, "group": True}
+                              for name in (T, H, D, "@norow")]
+        with mock.patch.object(self, "states", self._states()):
+            window = self._window(entry, t=START + 2500, unit=None)
+        window.set_buff("Major Slayer")
+        self._settle()
+        strip = window.buff_strip
+        self.assertEqual(strip.accessibleDescription(),
+                         "4 of 4 players have Major Slayer at 0:02, 1 of them with no number")
+        self.assertIn("1 player with no number has it", window.canvas.accessibleDescription())
+        window._go_to(START + 6000)
+        self.assertEqual(strip.accessibleDescription(), "2 of 4 players have Major Slayer at 0:06")
+
     def test_it_takes_its_own_height_and_nothing_else_moves(self):
         from gui import text_size
         for pct in (100, 200):

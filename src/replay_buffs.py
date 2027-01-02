@@ -195,9 +195,11 @@ def choices(tracked: Iterable[dict], read: Sequence[Buff] = ()) -> list[Buff]:
         at = taken.get(buff.name.casefold())
         if at is not None:
             row = offered[at]
-            if row.row and len(BUFFS.get(row.name, ((), ""))[0]) > 1:
+            if row.row and len(BUFFS.get(buff.name, ((), ""))[0]) > 1:
                 # The row's rule may lack an id (see the module): the copies
-                # of a player and a giver it has none of come from the read
+                # of a player and a giver it has none of come from the read.
+                # By the read's name, the table's: a rule may be written in
+                # another case
                 pairs = {(held.target, held.source) for held in row.held}
                 offered[at] = row._replace(held=row.held + tuple(
                     held for held in buff.held if (held.target, held.source) not in pairs))

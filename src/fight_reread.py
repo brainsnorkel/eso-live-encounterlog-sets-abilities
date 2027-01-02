@@ -791,7 +791,7 @@ class _Extractor:
                 code = _HIT_CODES.get(parts[2]) if len(parts) >= 20 else None
                 if code is not None:
                     on_player(t, parts, code)
-                elif parts[2] in _DEATHS and len(parts) >= 20:
+                elif len(parts) >= 20 and parts[2] in _DEATHS:
                     # As the engine: the target dies, or the source with none
                     uid = parts[19] if parts[-1] != b"*" else parts[9]
                     if index_of(uid, t) in players:

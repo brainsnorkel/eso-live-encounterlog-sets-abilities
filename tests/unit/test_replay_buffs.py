@@ -99,6 +99,13 @@ class TestChoices(unittest.TestCase):
         self.assertEqual(offered.held, (Held("@a", "@w", 1000, 9000), Held("@b", "@w", 1000, 9000),
                                         Held("@w", "@w", 1000, 9000)))
 
+    def test_a_row_named_in_another_case_takes_them_too(self):
+        """A rule of the player's own may be written 'powerful assault'."""
+        tracked = [row("powerful assault", [(1000, 9000, None, "@a", "@w")])]
+        read = (Buff("Powerful Assault", "ability_healer_019", (Held("@w", "@w", 1000, 9000),), False),)
+        (offered,) = choices(tracked, read)
+        self.assertEqual(offered.held, (Held("@a", "@w", 1000, 9000), Held("@w", "@w", 1000, 9000)))
+
     def test_a_row_of_a_buff_of_one_id_takes_nothing_from_the_read(self):
         tracked = [row("Major Resolve", [(0, 9, None, "@a", "@b")])]
         read = (buff([("@a", "@b", 0, 5), ("@c", "@c", 0, 9)]),)

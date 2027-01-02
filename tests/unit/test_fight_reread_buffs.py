@@ -353,3 +353,10 @@ def test_lines_cut_short_are_passed_over(tmp_path):
     held = buffs_in(tmp_path, f"{START + 500},EFFECT_CHANGED,GAINED,1,7,{RESOLVE}",
                     f"{START + 600},EFFECT_CHANGED,GAINED,1,7,{RESOLVE},2", buff(START + 1000, 2, 1))
     assert held == {"Major Resolve": (Held(ONE, TWO, 1000, LONG),)}
+
+
+def test_a_hit_or_a_death_cut_short_is_passed_over(tmp_path):
+    """Two fields and no more: the death check must not look for a third."""
+    held = buffs_in(tmp_path, f"{START + 500},COMBAT_EVENT", f"{START + 600},COMBAT_EVENT,DIED",
+                    buff(START + 1000, 2, 1))
+    assert held == {"Major Resolve": (Held(ONE, TWO, 1000, LONG),)}

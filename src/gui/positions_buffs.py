@@ -68,6 +68,23 @@ room (STRIP_LEAST_PX): with four bosses at 200% text the window's least
 height is a few pixels under what a 1280x720 screen holds (positions_window),
 and a strip that insisted would push the controls off the screen.
 
+Whom the strip counts. The Fight tab's row of a buff is measured against the
+logging player's group: the grouped players who were at the fight, rows or
+not (timeline_strip.players_in_fight). A grouped player the log never
+described has no row and no number here, and is drawn as a small hollow
+circle. The strip counts the rows and those of the group with no row, so
+its figure is the Fight tab's; counted over the rows alone, a group of
+twelve with one such player read '11 of 11' where that tab has 11 of 12.
+Its words say how many of those it counts have no number ('9 of 12 players
+have Major Slayer at 0:07, 1 of them with no number'), and so does the
+description, since no icon and no cell stands for them. Where the entry
+does not say who is in the group, the rows are counted. Measured on twelve
+logs of 2026, one to a zone (327 fights): a grouped player had no row in 6
+fights, of three logs; of the 110 rows that are a share of the group
+(Major Slayer, Powerful Assault), 3 counted more players than the fight has
+rows, and in 2 of them such a player had the buff; no row was outside the
+group in any fight.
+
 A tile for a buff with no icon (tile): its two initials on a square of the
 text's colour, so it is as strong as an icon in either theme.
 """
@@ -104,6 +121,7 @@ OWN = "own"
 NOT_KNOWN = "not known"
 NO_GIVER = "giver not known"       # the log names none
 HIDDEN_GIVER = "hidden name"       # what a screen reader hears for a hidden one
+UNROWED_OF_THEM = ", {} of them with no number"     # after the strip's count
 SHARED_TIP = ("Two players of this fight have this name, so the app cannot tell which of them "
               "has {buff}")
 STRIP_PX = 14       # the strip's height at 100% text, the gap under it counted
@@ -140,10 +158,12 @@ class Cell(NamedTuple):
 class FightBuff:
     """One buff in one fight, with what is the same at every moment worked
     out once (see the module): *buff* a replay_buffs.Buff, *roster* the
-    fight's positions_canvas.Roster. A player's unit id is their row's key
-    on the canvas and in the table."""
+    fight's positions_canvas.Roster, *group* the names of the timeline's
+    group (timeline_strip.players_in_fight), None where the entry does not
+    say. A player's unit id is their row's key on the canvas and in the
+    table."""
 
-    def __init__(self, buff, roster):
+    def __init__(self, buff, roster, group=None):
         self.buff = buff
         self.numbers = dict(roster.numbers)
         rows: dict = {}
@@ -152,14 +172,16 @@ class FightBuff:
         self._units = {name: ids[0] for name, ids in rows.items() if name and len(ids) == 1}
         self._shared = {name: tuple(ids) for name, ids in rows.items()
                         if name and len(ids) > 1}
-        self.of = len(self.numbers)
-        self.counts = replay_buffs.counts(buff, [name for name in rows if name])
+        # Those of the group with no row (see the module, 'The strip')
+        self._loose = frozenset(group or ()) - rows.keys()
+        self.of = len(self.numbers) + len(self._loose)
+        self.counts = replay_buffs.counts(buff, [*(name for name in rows if name), *self._loose])
         self._starts = [span[0] for span in self.counts]
         self.givers = tuple(self._units[name] for name in replay_buffs.givers(buff)
                             if name in self._units)
         self._edges = sorted({t for held in buff.held for t in (held.start_ms, held.end_ms)})
         self._stretch = None       # the stretch between two edges _now is of
-        self._now: tuple = ({}, ())
+        self._now: tuple = ({}, (), 0)
         self._marked = (None, None, None)   # what _marks were made from
         self._marks: dict = {}
 
@@ -170,15 +192,17 @@ class FightBuff:
 
     def _at(self, into: int | None) -> tuple:
         """({unit id: their copies, the one to show first}, the unit ids not
-        known: see the module) at *into*. Nobody gains or loses the buff
-        between two edges, so a frame of playback seldom works it out."""
+        known: see the module, how many of the group with no row have it)
+        at *into*. Nobody gains or loses the buff between two edges, so a
+        frame of playback seldom works it out."""
         stretch = None if into is None else bisect_right(self._edges, into)
         if stretch != self._stretch:
             self._stretch = stretch
             have = {} if into is None else replay_buffs.holders(self.buff, into)
             self._now = ({self._units[name]: copies for name, copies in have.items()
                           if name in self._units},
-                         tuple(unit_id for name in have for unit_id in self._shared.get(name, ())))
+                         tuple(unit_id for name in have for unit_id in self._shared.get(name, ())),
+                         len(self._loose & have.keys()))
         return self._now
 
     def held(self, into: int | None) -> dict:
@@ -188,6 +212,11 @@ class FightBuff:
     def unsure(self, into: int | None) -> tuple:
         """The unit ids whose shared name has the buff at *into*."""
         return self._at(into)[1]
+
+    def unrowed(self, into: int | None) -> int:
+        """How many of the group with no row have it at *into*: counted by
+        how_many, and no icon stands for them."""
+        return self._at(into)[2]
 
     def how_many(self, into: int | None) -> int:
         """How many of the players have it at *into*."""
@@ -230,7 +259,7 @@ class FightBuff:
 
     def cells(self, into: int | None, names=NO_MASK) -> dict:
         """{unit id: Cell} of those with something to say at *into*."""
-        held, unsure = self._at(into)
+        held, unsure, _unrowed = self._at(into)
         out = {}
         for unit_id, copies in held.items():
             text = self._copy_words(copies[0], into, names)
@@ -416,14 +445,17 @@ class BuffStrip(QWidget):
         return None if span is None else moment_of(t - span[1], span[2] - span[1])
 
     def words_at(self, t: int) -> str:
-        """'9 of 12 players have Major Slayer at 0:07'."""
+        """'9 of 12 players have Major Slayer at 0:07', and ', 1 of them
+        with no number' for those of the group the picture gives no icon."""
         into = self._into(t)
         if self._fight is None:
             return ""
         if into is None:
             return f"{self._fight.buff.name} is shown for the fight only"
+        loose = self._fight.unrowed(into)
         return (f"{self._fight.how_many(into)} of {self._fight.of} players have "
-                f"{self._fight.buff.name} at {into // 60_000}:{into // 1000 % 60:02d}")
+                f"{self._fight.buff.name} at {into // 60_000}:{into // 1000 % 60:02d}"
+                + (UNROWED_OF_THEM.format(loose) if loose else ""))
 
     def _describe(self) -> None:
         words = self.words_at(self._t)
