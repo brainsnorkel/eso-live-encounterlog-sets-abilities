@@ -777,6 +777,15 @@ class Blast(NamedTuple):
     left: float
 
 
+class BuffMark(NamedTuple):
+    """How the picked buff stands on one unit (#678, replay_buffs): the
+    icon's *outline*, the colour of the player who gave the copy shown, or
+    None for the icon alone; *double*, whether the outline is the double
+    stroke, as a ticked unit's trail past the hues is (positions_ticks)."""
+    outline: QColor | None
+    double: bool = False
+
+
 class Scene(NamedTuple):
     """What the canvas draws for one moment *t* (ms since BEGIN_LOG):
     the map *frame* and its *frame_name*, the fitted *box* (x0, x1, y0,
@@ -1694,6 +1703,7 @@ class PositionsCanvas(QWidget):
         self._shade = None
         self._walls = None         # positions_walls.Walls of the moment's map (#418)
         self._markers = None       # positions_markers.Shown of the moment's map (#532)
+        self._buff = None          # (the picked buff's icon, selection key -> BuffMark), #678
         self._moving = False       # whether the players' icons move: while the fight plays
         self._icon_size = ICON_SIZES[0]   # the players' icons', one of ICON_SIZES
         self._isometric = False    # Show's Isometric view (positions_tilt): the ground tilted
@@ -1867,6 +1877,19 @@ class PositionsCanvas(QWidget):
 
     def markers(self):
         return self._markers
+
+    def set_buff(self, image: QImage | None, marks: dict | None = None) -> None:
+        """The picked buff (#678): its icon, and how it stands on each unit
+        that has it at the moment (selection key -> BuffMark). None for no
+        buff picked, and then the canvas paints what it painted before
+        there was one; a buff nobody has is still picked."""
+        buff = None if image is None else (image, dict(marks or {}))
+        if buff != self._buff:
+            self._buff = buff
+            self.update()
+
+    def buff(self):
+        return self._buff
 
     def followed(self) -> dict:
         return dict(self._followed)
